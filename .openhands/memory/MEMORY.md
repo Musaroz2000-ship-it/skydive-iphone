@@ -1,16 +1,10 @@
 # Project memory — skydive-iphone
 
-## Publishing blocker (updated 2026-12-18, still open)
-`GITHUB_TOKEN` is an OpenHands GitHub App **user-to-server** token (installation id 187573518,
-client_id `Iv23lizrrwLGm04hszl7`). `GET /user/installations/187573518/repositories` returns
-`total_count: 1` and the only repository is `Musaroz2000-ship-it/freeagent` — **skydive-iphone is not
-in the installation**. Public read works through user permissions, so `GET /repos/...` misleadingly
-reports `permissions.push = true`; every write (`git push`, `POST /git/refs`, `PUT /contents/...`)
-fails with 403 `Resource not accessible by integration`.
-Fix: install the app on `Musaroz2000-ship-it/skydive-iphone` with Contents RW **and Workflows write**
-(we push `.github/workflows/*`, which plain OAuth tokens need the `workflow` scope for), or supply a
-PAT with `repo` + `workflow`.
-`OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB[_2]` are credential-helper tokens: 401 against the REST API.
+## GitHub access (2026-12-18, resolved)
+Push to `Musaroz2000-ship-it/skydive-iphone` now works (app installation was granted). Branch
+`build/skydive-agent` is published; CI runs on every push. The earlier 403 was because the OpenHands
+app installation only covered `freeagent`; a plain OAuth token also needs the `workflow` scope to
+push `.github/workflows/*`.
 
 ## Local Swift toolchain on Debian 13 (no macOS)
 ```
@@ -41,3 +35,10 @@ longer ships by default (`clang-15: invalid linker name in argument '-fuse-ld=go
   with `SkydiveBroadcast.appex in Embed Foundation Extensions`.
 - `ios-ci.yml` builds `-sdk iphoneos -destination 'generic/platform=iOS'` with
   `CODE_SIGNING_ALLOWED=NO` and zips `Payload/Skydive.app` into `Skydive-unsigned.ipa`.
+- Green run: 97 tests on macOS, 89 on Linux, unsigned IPA artifact `Skydive-unsigned-ipa`.
+- iOS 18 SDK ships `Vision.NormalizedRect`; unqualified `NormalizedRect` in a file that imports both
+  Vision and SkydiveCore is ambiguous. Qualify it as `SkydiveCore.NormalizedRect`.
+- Every file in a target needs its own `import SkydiveCore`; on Linux the `#if canImport(Vision)`
+  bodies are skipped, so missing imports only surface on the macOS runner.
+- `SkydiveBroadcast.appex` must keep the app bundle id as its prefix (`com.skydive.app.broadcast`);
+  CI asserts this, the extension point and `group.com.skydive.app` before uploading the IPA.
