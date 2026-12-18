@@ -1,4 +1,5 @@
 import SwiftUI
+import SkydiveCore
 
 enum Palette {
     static let background = Color(red: 0.027, green: 0.031, blue: 0.047)
