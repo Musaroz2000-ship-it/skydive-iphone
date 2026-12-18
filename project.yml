@@ -51,6 +51,9 @@ targets:
           - processing
         BGTaskSchedulerPermittedIdentifiers:
           - com.skydive.agent.refresh
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: false
         LSApplicationQueriesSchemes:
           - shortcuts
           - safari
