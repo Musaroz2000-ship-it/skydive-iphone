@@ -8,3 +8,5 @@ Skydive.xcodeproj/
 *.ipa
 *.dSYM.zip
 .env
+__pycache__/
+*.pyc
