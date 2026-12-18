@@ -92,8 +92,16 @@ CI:
 
 * `Core CI` runs `swift build --target SkydiveCore` and the core tests in the official
   `swift:5.10` Linux container.
-* `iOS CI` runs on `macos-15`: `swift test`, `xcodegen generate`, then an unsigned
-  `xcodebuild -sdk iphonesimulator` build, uploading the build log.
+* `iOS CI` runs on `macos-15`: `swift test`, `xcodegen generate`, an unsigned Release device build
+  (`-sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`), then packs
+  `Payload/Skydive.app` into `Skydive-unsigned.ipa` and uploads it together with `build-logs`
+  (`build.log`, `package-tests.log`, `xcodegen.log`, `project-structure.log`, `verification.log`).
+  The job fails before uploading when the ReplayKit extension is missing, its bundle id is not
+  prefixed by the app id, or `group.com.skydive.app` is absent from either entitlements file.
+
+Download the build: Actions → *iOS CI* → latest run → Artifacts → `Skydive-unsigned-ipa`.
+The archive is unsigned on purpose: eSign (or any other signer) applies the certificate and
+provisioning profile on the device.
 
 ## Troubleshooting
 

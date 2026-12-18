@@ -144,7 +144,7 @@ public struct ActionRequest: Codable, Hashable, Sendable, Identifiable {
     /// Returns a message when required parameters are missing or obviously malformed.
     public func validationError() -> String? {
         func require(_ key: String) -> String? {
-            guard let value = parameter(key) else { return "missing parameter “\(key)”" }
+            guard parameter(key) != nil else { return "missing parameter “\(key)”" }
             return nil
         }
         switch kind {

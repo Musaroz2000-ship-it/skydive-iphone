@@ -82,7 +82,7 @@ struct MemoryView: View {
         guard !text.isEmpty else { return }
         newMemory = ""
         Task {
-            try? await environment.memory.add(text: text, kind: .fact, tags: ["manual"], importance: 0.7)
+            _ = try? await environment.memory.add(text: text, kind: .fact, tags: ["manual"], importance: 0.7)
             await reload()
         }
     }

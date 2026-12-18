@@ -75,6 +75,9 @@ public struct SecurityPolicy: Sendable {
             if Self.sensitiveFieldKeywords.contains(where: { field.contains($0) }) {
                 return .deny("refusing to type into a password or payment field")
             }
+            if containsKeyword(goal, in: Self.destructiveKeywords) {
+                return .requireConfirmation("the task mentions a purchase, deletion, publication or message; confirm before continuing")
+            }
         case .openApp:
             if let scheme = action.parameter(ActionParameters.scheme), !Self.allowedSchemes.contains(scheme.lowercased()) {
                 return .deny("scheme “\(scheme)” is not in the allow-list")
@@ -83,8 +86,8 @@ public struct SecurityPolicy: Sendable {
             guard allowExternalNode else {
                 return .deny("the external Mac node is disabled in Settings")
             }
-        case .browserClick, .browserOpen, .browserFill, .openURL:
-            if containsKeyword(goal, in: Self.destructiveKeywords) && action.kind != .browserOpen {
+        case .browserClick, .openURL:
+            if containsKeyword(goal, in: Self.destructiveKeywords) {
                 return .requireConfirmation("the task mentions a purchase, deletion, publication or message; confirm before continuing")
             }
         default:

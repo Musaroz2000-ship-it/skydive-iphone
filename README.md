@@ -105,13 +105,17 @@ requires a new build. Vision models are flagged; screen images are only attached
 
 ## Verification status
 
-* `swift build --target SkydiveCore` — passes with Swift 5.10.1.
-* `swift test --filter SkydiveCoreTests` — **84 tests, 0 failures** (Linux runner).
-* Every file in `Sources/SkydiveApp` and `Sources/SkydiveBroadcast` passes `swiftc -parse`.
-* `Sources/SkydiveVision`, the SwiftUI app and the broadcast extension need Apple SDKs. Two GitHub
-  Actions workflows are included: `Core CI` (Linux) and `iOS CI` (`macos-15`, `swift test` plus an
-  unsigned simulator build). They have not been executed in this environment because the repository
-  token available here is read-only; run them from your own push or fork.
+* `Core CI` (Linux, official `swift:5.10` container) — green: `swift build --target SkydiveCore` and
+  **89 tests, 0 failures**.
+* `iOS CI` (`macos-15`) — green: `swift test` (**97 tests, 0 failures**), `xcodegen generate`, then a
+  Release device build (`-sdk iphoneos`, `CODE_SIGNING_ALLOWED=NO`) packaged into
+  `Skydive-unsigned.ipa` with `Payload/Skydive.app`.
+* The packaged app contains `PlugIns/SkydiveBroadcast.appex`
+  (`NSExtensionPointIdentifier = com.apple.broadcast-services-upload`). The job asserts the embedded
+  extension, the bundle-id prefix rule and `group.com.skydive.app` in both entitlements before it
+  uploads the IPA, so a broken bundle never reaches the artifact.
+* Workflows: [Core CI](../../actions/workflows/core-ci.yml) · [iOS CI](../../actions/workflows/ios-ci.yml)
+  (artifacts `Skydive-unsigned-ipa` and `build-logs`).
 * Not yet validated on a physical device: signing, App Group, broadcast extension, speech
   permissions. The setup guide covers each step.
 

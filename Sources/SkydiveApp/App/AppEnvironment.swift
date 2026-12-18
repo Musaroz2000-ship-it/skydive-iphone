@@ -533,9 +533,9 @@ final class AppEnvironment: ObservableObject {
             steps: outcome.steps,
             deliverables: outcome.deliverables
         )
-        try? await history.add(record)
+        _ = try? await history.add(record)
         if outcome.status == .completed {
-            try? await memory.add(
+            _ = try? await memory.add(
                 text: "Task “\(goal)” finished. Result: \(TextSanitizer.truncate(outcome.summary, limit: 600))",
                 kind: .taskSummary,
                 tags: ["task"],
