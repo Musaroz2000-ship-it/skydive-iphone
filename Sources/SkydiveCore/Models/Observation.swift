@@ -96,11 +96,36 @@ public enum SecureContentDetector {
     }
 
     public static func redact(_ text: String) -> String {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        return lines.map { line -> String in
-            let string = String(line)
-            return isSensitive(label: string) ? "[redacted sensitive line]" : string
-        }.joined(separator: "\n")
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var result: [String] = []
+        var pendingValue = false
+        for line in lines {
+            if isSensitive(label: line) {
+                result.append("[redacted sensitive line]")
+                pendingValue = isBareLabel(line)
+                continue
+            }
+            if pendingValue {
+                pendingValue = false
+                if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                    result.append("[redacted sensitive value]")
+                    continue
+                }
+            }
+            result.append(line)
+        }
+        return result.joined(separator: "\n")
+    }
+
+    /// OCR puts a field label and its value on separate lines, so a bare label ("Password")
+    /// means the following line is the secret that has to disappear as well.
+    private static func isBareLabel(_ line: String) -> Bool {
+        var remainder = line.lowercased()
+        for keyword in keywords {
+            remainder = remainder.replacingOccurrences(of: keyword, with: "")
+        }
+        let stripped = remainder.trimmingCharacters(in: CharacterSet(charactersIn: " :：-–—*•.\t"))
+        return stripped.isEmpty
     }
 }
 
