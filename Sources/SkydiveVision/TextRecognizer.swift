@@ -6,11 +6,11 @@ import CoreGraphics
 
 public struct RecognizedTextBlock: Sendable, Equatable {
     /// Normalized, origin at the top-left, which is what the rest of the app uses.
-    public var frame: NormalizedRect
+    public var frame: SkydiveCore.NormalizedRect
     public var text: String
     public var confidence: Double
 
-    public init(frame: NormalizedRect, text: String, confidence: Double) {
+    public init(frame: SkydiveCore.NormalizedRect, text: String, confidence: Double) {
         self.frame = frame
         self.text = text
         self.confidence = confidence
@@ -43,7 +43,7 @@ public struct TextRecognizer: Sendable {
             guard let candidate = observation.topCandidates(1).first else { return nil }
             let box = observation.boundingBox
             // Vision uses a bottom-left origin; flip Y so callers can treat 0 as the top edge.
-            let frame = NormalizedRect(
+            let frame = SkydiveCore.NormalizedRect(
                 x: Double(box.minX),
                 y: Double(1 - box.maxY),
                 width: Double(box.width),
