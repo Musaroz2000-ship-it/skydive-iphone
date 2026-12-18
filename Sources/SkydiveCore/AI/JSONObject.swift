@@ -70,6 +70,15 @@ public enum ModelOutputParser {
     /// Pulls the first balanced JSON object out of model output, tolerating prose, code fences and
     /// trailing commas.
     public static func extractJSONObject(from text: String) -> [String: Any]? {
+        // Whichever delimiter appears first wins: models sometimes answer with a bare array.
+        let firstObject = text.firstIndex(of: "{")
+        let firstArray = text.firstIndex(of: "[")
+        if let arrayStart = firstArray, firstObject == nil || arrayStart < firstObject! {
+            if let array = extractBalanced(from: text, open: "[", close: "]"),
+               let parsed = try? JSONSerialization.jsonObject(with: Data(repair(array).utf8)) as? [Any] {
+                return ["steps": parsed]
+            }
+        }
         if let direct = extractBalanced(from: text, open: "{", close: "}") {
             if let object = try? JSONSerialization.jsonObject(with: Data(direct.utf8)) as? [String: Any] {
                 return object

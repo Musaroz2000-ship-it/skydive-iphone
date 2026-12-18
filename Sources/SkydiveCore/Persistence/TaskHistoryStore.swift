@@ -93,7 +93,7 @@ public actor DiagnosticsLog {
 
     public func export() -> String {
         entries.map { entry in
-            "[\(entry.timestamp.formatted(.iso8601))] \(entry.level.rawValue.uppercased()): \(entry.message)"
+            "[\(Timestamp.iso8601(entry.timestamp))] \(entry.level.rawValue.uppercased()): \(entry.message)"
         }.joined(separator: "\n")
     }
 }

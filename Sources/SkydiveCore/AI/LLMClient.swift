@@ -141,18 +141,22 @@ public struct OpenAICompatibleClient: LLMClient {
         }
         var parser = SSEParser()
         var fullText = ""
+        var sawDone = false
         for try await line in bytes.lines {
             try Task.checkCancellation()
             let events = parser.feed(line + "\n\n")
             for event in events {
-                if let outcome = handle(event: event, fullText: &fullText, continuation: continuation) {
-                    continuation.finish()
-                    if outcome { return }
+                if handle(event: event, fullText: &fullText, continuation: continuation) {
+                    sawDone = true
+                    break
                 }
             }
+            if sawDone { break }
         }
-        for event in parser.finish() {
-            _ = handle(event: event, fullText: &fullText, continuation: continuation)
+        if !sawDone {
+            for event in parser.finish() {
+                _ = handle(event: event, fullText: &fullText, continuation: continuation)
+            }
         }
         guard !fullText.isEmpty else { throw LLMError.emptyResponse }
         continuation.yield(.completed(fullText: fullText))
@@ -162,7 +166,7 @@ public struct OpenAICompatibleClient: LLMClient {
 
     /// Linux fallback: no `URLSession.bytes`, so the body is read whole and replayed as deltas.
     private func runBuffered(_ request: URLRequest, continuation: AsyncThrowingStream<ChatStreamEvent, Error>.Continuation) async throws {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await HTTPTransport.data(for: request, session: session)
         guard let http = response as? HTTPURLResponse else {
             throw LLMError.transport("Non-HTTP response")
         }
@@ -173,25 +177,23 @@ public struct OpenAICompatibleClient: LLMClient {
         var fullText = ""
         let events = parser.feed(data) + parser.finish()
         for event in events {
-            if let done = handle(event: event, fullText: &fullText, continuation: continuation), done {
-                continuation.finish()
-                return
-            }
+            if handle(event: event, fullText: &fullText, continuation: continuation) { break }
         }
         guard !fullText.isEmpty else { throw LLMError.emptyResponse }
         continuation.yield(.completed(fullText: fullText))
         continuation.finish()
     }
 
-    /// Returns `true` when the provider sent `[DONE]`, which ends the stream.
+    /// Returns `true` when the provider sent `[DONE]`. A `finish_reason` is not treated as the end
+    /// of the stream so the accumulated text is always reported once.
     private func handle(
         event: SSEEvent,
         fullText: inout String,
         continuation: AsyncThrowingStream<ChatStreamEvent, Error>.Continuation
-    ) -> Bool? {
+    ) -> Bool {
         let payload = event.data.trimmingCharacters(in: .whitespacesAndNewlines)
         if payload == "[DONE]" { return true }
-        guard let object = JSONObject(try? JSONSerialization.jsonObject(with: Data(payload.utf8))) else { return nil }
+        guard let object = JSONObject(try? JSONSerialization.jsonObject(with: Data(payload.utf8))) else { return false }
         if let usage = object.object("usage") {
             let input = usage.int("prompt_tokens") ?? 0
             let output = usage.int("completion_tokens") ?? 0
@@ -199,17 +201,14 @@ public struct OpenAICompatibleClient: LLMClient {
                 continuation.yield(.usage(inputTokens: input, outputTokens: output))
             }
         }
-        guard let choices = object.array("choices"), let first = choices.first else { return nil }
+        guard let choices = object.array("choices"), let first = choices.first else { return false }
         let choice = JSONObject(first)
         let deltaText = choice?.object("delta")?.string("content") ?? choice?.object("message")?.string("content")
         if let text = deltaText, !text.isEmpty {
             fullText += text
             continuation.yield(.delta(text))
         }
-        if choice?.string("finish_reason") != nil {
-            return true
-        }
-        return nil
+        return false
     }
 
     // MARK: - Models
@@ -224,7 +223,7 @@ public struct OpenAICompatibleClient: LLMClient {
         for (key, value) in extraHeaders {
             request.setValue(value, forHTTPHeaderField: key)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await HTTPTransport.data(for: request, session: session)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
             throw LLMError.http(status: status, body: String(data: data, encoding: .utf8) ?? "")

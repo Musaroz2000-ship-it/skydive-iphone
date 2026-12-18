@@ -57,7 +57,7 @@ struct BrowserView: View {
             Spacer()
             if let error = environment.browser.lastError {
                 Pill(text: "error", color: Palette.danger)
-                    .help(error)
+                    .accessibilityLabel(error)
             }
         }
         .padding(.horizontal, 14)

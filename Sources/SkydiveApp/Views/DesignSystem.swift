@@ -43,7 +43,7 @@ struct GlassCard<Content: View>: View {
 struct Pill: View {
     var text: String
     var color: Color = Palette.accent
-    var icon: String?
+    var icon: String? = nil
 
     var body: some View {
         HStack(spacing: 4) {

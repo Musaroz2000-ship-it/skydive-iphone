@@ -347,7 +347,7 @@ public actor TaskEngine {
                 observation: observation,
                 allowedActions: allowed
             )
-            let completedTitles = Set(completed.map(\.title.lowercased()))
+            let completedTitles = Set(completed.map { $0.title.lowercased() })
             plan = revised.filter { !completedTitles.contains($0.title.lowercased()) }
             if plan.isEmpty { plan = revised }
             emit(.planUpdated(completed + plan))

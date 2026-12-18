@@ -15,7 +15,7 @@ settings:
     MARKETING_VERSION: "1.0"
 
 packages:
-  SkydiveKit:
+  Skydive:
     path: .
 
 targets:
@@ -28,9 +28,9 @@ targets:
           - "Info.plist"
           - "*.entitlements"
     dependencies:
-      - package: SkydiveKit
+      - package: Skydive
         product: SkydiveCore
-      - package: SkydiveKit
+      - package: Skydive
         product: SkydiveVision
       - target: SkydiveBroadcast
         embed: true
@@ -40,8 +40,7 @@ targets:
         CFBundleDisplayName: Skydive
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen:
-          UIColorName: ""
+        UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSMicrophoneUsageDescription: Skydive listens to your spoken commands.
@@ -85,7 +84,7 @@ targets:
           - "Info.plist"
           - "*.entitlements"
     dependencies:
-      - package: SkydiveKit
+      - package: Skydive
         product: SkydiveCore
     info:
       path: Sources/SkydiveBroadcast/Info.plist

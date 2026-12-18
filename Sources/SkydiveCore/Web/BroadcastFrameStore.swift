@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 public struct BroadcastFrameMeta: Codable, Sendable {
     public var timestamp: Date
@@ -29,10 +34,14 @@ public struct BroadcastFrameStore: Sendable {
     }
 
     public static func appGroup(_ identifier: String = defaultAppGroup) -> BroadcastFrameStore? {
+        #if canImport(Darwin)
         guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) else {
             return nil
         }
         return BroadcastFrameStore(directory: url.appendingPathComponent("broadcast", isDirectory: true))
+        #else
+        return nil
+        #endif
     }
 
     public func writeFrame(jpeg: Data, width: Int, height: Int) throws {
@@ -40,10 +49,12 @@ public struct BroadcastFrameStore: Sendable {
         let frameURL = directory.appendingPathComponent(Self.frameName)
         let temporaryURL = directory.appendingPathComponent("latest-\(UUID().uuidString).jpg")
         try jpeg.write(to: temporaryURL, options: .atomic)
-        if FileManager.default.fileExists(atPath: frameURL.path) {
-            _ = try FileManager.default.replaceItemAt(frameURL, withItemAt: temporaryURL)
-        } else {
-            try FileManager.default.moveItem(at: temporaryURL, to: frameURL)
+        // POSIX rename is atomic and replaces the destination, unlike FileManager.replaceItemAt
+        // which is not implemented on every platform.
+        guard rename(temporaryURL.path, frameURL.path) == 0 else {
+            let code = errno
+            try? FileManager.default.removeItem(at: temporaryURL)
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: "Could not publish the frame (errno \(code))"])
         }
         let meta = BroadcastFrameMeta(width: width, height: height, sequence: Int(Date().timeIntervalSince1970 * 10))
         try JSONCoding.encode(meta).write(to: directory.appendingPathComponent(Self.metaName), options: .atomic)

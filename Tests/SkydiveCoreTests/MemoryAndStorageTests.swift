@@ -121,7 +121,7 @@ final class SettingsStoreTests: XCTestCase {
 
     func testSearchEngineBuildsEncodedURL() {
         let url = AgentSettings.SearchEngine.duckduckgo.searchURL(query: "swift ui")
-        XCTAssertEqual(url?.absoluteString, "https://duckduckgo.com/?q=swiftui&ia=web")
+        XCTAssertEqual(url?.absoluteString, "https://duckduckgo.com/?q=swift%20ui&ia=web")
     }
 }
 

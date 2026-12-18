@@ -32,7 +32,7 @@ public struct ExternalNodeClient: Sendable {
             request.setValue(token, forHTTPHeaderField: "X-Skydive-Token")
         }
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await HTTPTransport.data(for: request, session: session)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return false }
             let object = JSONObject(try? JSONSerialization.jsonObject(with: data))
             return object?.bool("ok") ?? false
@@ -76,7 +76,7 @@ public struct ExternalNodeClient: Sendable {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await HTTPTransport.data(for: request, session: session)
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
             guard (200..<300).contains(status) else {
                 let text = String(data: data, encoding: .utf8) ?? ""

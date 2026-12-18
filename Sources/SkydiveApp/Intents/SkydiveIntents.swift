@@ -9,7 +9,7 @@ struct StartSkydiveTaskIntent: AppIntent {
     static let description = IntentDescription("Plan and execute a task with the Skydive agent on this iPhone.")
     static let openAppWhenRun: Bool = true
 
-    @Parameter(title: "Goal", description: "What should Skydive do?")
+    @Parameter(title: "Goal")
     var goal: String
 
     init() {}

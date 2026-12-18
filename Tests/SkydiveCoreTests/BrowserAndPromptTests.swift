@@ -14,8 +14,9 @@ final class BrowserScriptTests: XCTestCase {
 
     func testClickPreventsQuoteBreakout() {
         let script = BrowserScript.click(text: "'; alert(1); //")
-        XCTAssertFalse(script.contains("'; alert(1)"))
-        XCTAssertTrue(script.contains("\\'; alert(1)"))
+        // The payload must arrive escaped, so it cannot terminate the JS string literal.
+        XCTAssertTrue(script.contains("var target = '\\'; alert(1); //'.toLowerCase()"))
+        XCTAssertFalse(script.contains("var target = '';"))
     }
 
     func testExtractScriptCollectsElementsAndText() {

@@ -37,7 +37,7 @@ final class ModelOutputParserTests: XCTestCase {
         let object = JSONObject(["count": 3, "flag": "true", "params": ["url": "https://x.dev", "n": 5]])
         XCTAssertEqual(object?.int("count"), 3)
         XCTAssertEqual(object?.bool("flag"), true)
-        XCTAssertEqual(object?.stringMap("params")?["n"], "5")
-        XCTAssertEqual(object?.stringMap("params")?["url"], "https://x.dev")
+        XCTAssertEqual(object?.stringMap("params")["n"], "5")
+        XCTAssertEqual(object?.stringMap("params")["url"], "https://x.dev")
     }
 }
