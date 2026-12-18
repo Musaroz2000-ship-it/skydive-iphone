@@ -1,0 +1,118 @@
+name: Skydive
+options:
+  bundleIdPrefix: com.skydive
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+
+packages:
+  SkydiveKit:
+    path: .
+
+targets:
+  Skydive:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/SkydiveApp
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    dependencies:
+      - package: SkydiveKit
+        product: SkydiveCore
+      - package: SkydiveKit
+        product: SkydiveVision
+      - target: SkydiveBroadcast
+        embed: true
+    info:
+      path: Sources/SkydiveApp/Info.plist
+      properties:
+        CFBundleDisplayName: Skydive
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSMicrophoneUsageDescription: Skydive listens to your spoken commands.
+        NSSpeechRecognitionUsageDescription: Skydive turns your speech into agent instructions.
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - fetch
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.skydive.agent.refresh
+        LSApplicationQueriesSchemes:
+          - shortcuts
+          - safari
+          - maps
+          - files
+          - shareddocuments
+          - mobilenotes
+          - calshow
+          - photos-redirect
+          - music
+          - sms
+          - mailto
+          - googlechrome
+          - firefox
+          - brave
+          - tg
+          - whatsapp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skydive.app
+        CODE_SIGN_ENTITLEMENTS: Sources/SkydiveApp/Skydive.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+
+  SkydiveBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/SkydiveBroadcast
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    dependencies:
+      - package: SkydiveKit
+        product: SkydiveCore
+    info:
+      path: Sources/SkydiveBroadcast/Info.plist
+      properties:
+        CFBundleDisplayName: Skydive Broadcast
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skydive.app.broadcast
+        CODE_SIGN_ENTITLEMENTS: Sources/SkydiveBroadcast/SkydiveBroadcast.entitlements
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
+
+schemes:
+  Skydive:
+    build:
+      targets:
+        Skydive: all
+        SkydiveBroadcast: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    archive:
+      config: Release

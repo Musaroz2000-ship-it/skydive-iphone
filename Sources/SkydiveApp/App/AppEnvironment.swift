@@ -1,0 +1,634 @@
+import Foundation
+import SwiftUI
+import UIKit
+import SkydiveCore
+import SkydiveVision
+
+@MainActor
+final class AppEnvironment: ObservableObject {
+    static let shared = AppEnvironment()
+
+    let storage: FileManagerStorage
+    let settingsStore: SettingsStore
+    let keychain = KeychainStore()
+    let memory: MemoryStore
+    let history: TaskHistoryStore
+    let diagnostics: DiagnosticsLog
+    let logger: DiagnosticsLogger
+    let browser = BrowserController()
+    let screen = ScreenCaptureService()
+    let speech = SpeechService()
+    let automation = BackgroundAutomation()
+
+    @Published var settings: AgentSettings
+    @Published var capabilities: [CapabilityDescriptor] = []
+    @Published var models: [LLMModelDescriptor] = []
+    @Published var isLoadingModels = false
+    @Published var modelError: String?
+    @Published var hasAPIKey = false
+    @Published var externalNodeReachable = false
+    @Published var externalNodeStatus = "Not checked yet"
+    @Published var lastObservation: Observation?
+    @Published var queuedGoals: [String] = BackgroundAutomation.queuedGoals
+    @Published var pendingUserQuestion: String?
+
+    lazy var executor: AppActionExecutor = AppActionExecutor(environment: self)
+    lazy var coordinator: AgentCoordinator = AgentCoordinator(environment: self)
+
+    private var userAnswerContinuation: CheckedContinuation<String?, Never>?
+
+    init() {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let storage = FileManagerStorage(root: documents)
+        let settingsStore = SettingsStore(store: UserDefaultsKeyValueStore())
+        self.storage = storage
+        self.settingsStore = settingsStore
+        self.settings = settingsStore.settings
+        self.memory = MemoryStore(storage: storage)
+        self.history = TaskHistoryStore(storage: storage)
+        self.diagnostics = DiagnosticsLog(storage: storage)
+        self.logger = DiagnosticsLogger(diagnostics: diagnostics)
+        refreshAPIKeyState()
+        refreshCapabilities()
+        automation.onRefresh = { [weak self] in
+            await self?.runQueuedTasksInBackground()
+        }
+    }
+
+    func bootstrap() {
+        Task {
+            await speech.refreshAuthorizationStatus()
+            refreshCapabilities()
+            await refreshModels()
+            await checkExternalNode()
+        }
+    }
+
+    // MARK: - Settings
+
+    func saveSettings(_ transform: (inout AgentSettings) -> Void) {
+        settingsStore.update(transform)
+        settings = settingsStore.settings
+        refreshCapabilities()
+    }
+
+    func replaceSettings(_ newValue: AgentSettings) {
+        settingsStore.replace(newValue)
+        settings = settingsStore.settings
+        refreshCapabilities()
+    }
+
+    func resetSettings() {
+        replaceSettings(.default)
+        refreshAPIKeyState()
+    }
+
+    // MARK: - Keys
+
+    func apiKey(for provider: LLMProviderID) -> String {
+        keychain.read(account: provider.keychainAccount) ?? ""
+    }
+
+    func saveAPIKey(_ value: String, for provider: LLMProviderID) throws {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            keychain.delete(account: provider.keychainAccount)
+        } else {
+            try keychain.save(trimmed, account: provider.keychainAccount)
+        }
+        refreshAPIKeyState()
+        Task { await refreshModels() }
+    }
+
+    func deleteAPIKey(for provider: LLMProviderID) {
+        keychain.delete(account: provider.keychainAccount)
+        refreshAPIKeyState()
+        models = ModelCatalog.curated(for: settings.provider)
+    }
+
+    func refreshAPIKeyState() {
+        hasAPIKey = keychain.hasKey(account: settings.provider.keychainAccount)
+    }
+
+    func makeClient() throws -> LLMClient {
+        try LLMClientFactory.make(settings: settings, apiKey: apiKey(for: settings.provider))
+    }
+
+    // MARK: - Models
+
+    func refreshModels() async {
+        guard !isLoadingModels else { return }
+        isLoadingModels = true
+        modelError = nil
+        defer { isLoadingModels = false }
+        do {
+            let client = try makeClient()
+            let fetched = try await client.listModels()
+            models = ModelCatalog.merge(fetched: fetched, provider: settings.provider)
+            await diagnostics.append(.info, "Loaded \(fetched.count) models from \(settings.provider.displayName)")
+        } catch {
+            models = ModelCatalog.curated(for: settings.provider)
+            modelError = error.localizedDescription
+            await diagnostics.append(.warning, "Model list unavailable: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Capabilities
+
+    func capabilitySnapshot() -> DeviceCapabilitySnapshot {
+        var snapshot = DeviceCapabilitySnapshot.inAppOnly
+        if screen.isAvailable {
+            snapshot.screenCapture = screen.isFresh ? .available : .needsPermission(screen.statusDescription)
+        } else {
+            snapshot.screenCapture = .unavailable(screen.statusDescription)
+        }
+        snapshot.ocr = .available
+        snapshot.speechInput = (speech.speechAuthorized && speech.microphoneAuthorized)
+            ? .available
+            : .needsPermission("Allow microphone and speech recognition on the Permissions screen")
+        snapshot.speechOutput = .available
+        snapshot.deepLinks = .available
+        snapshot.shortcuts = UIApplication.shared.canOpenURL(URL(string: "shortcuts://")!)
+            ? .available
+            : .unavailable("The Shortcuts app is not installed")
+        snapshot.fileSystem = .available
+        snapshot.clipboard = .available
+        if settings.externalNodeEnabled {
+            snapshot.externalNode = externalNodeReachable
+                ? .available
+                : .needsPermission("Mac node not reachable at \(settings.externalNodeURL)")
+        } else {
+            snapshot.externalNode = .unavailable("Disabled in Settings → Mac node")
+        }
+        snapshot.backgroundAutomation = settings.backgroundAutomationEnabled
+            ? .available
+            : .unavailable("Enable background runs on the Automation screen")
+        return snapshot
+    }
+
+    func refreshCapabilities() {
+        capabilities = CapabilityRegistry().descriptors(capabilitySnapshot())
+    }
+
+    func macNodeToken() -> String {
+        keychain.read(account: "mac-node-token") ?? ""
+    }
+
+    func saveMacNodeToken(_ value: String) throws {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            keychain.delete(account: "mac-node-token")
+        } else {
+            try keychain.save(trimmed, account: "mac-node-token")
+        }
+    }
+
+    func checkExternalNode() async {
+        guard settings.externalNodeEnabled, let url = URL(string: settings.externalNodeURL) else {
+            externalNodeReachable = false
+            externalNodeStatus = settings.externalNodeEnabled ? "Invalid node URL" : "Disabled"
+            refreshCapabilities()
+            return
+        }
+        let client = ExternalNodeClient(baseURL: url, token: macNodeToken())
+        let healthy = await client.health()
+        externalNodeReachable = healthy
+        externalNodeStatus = healthy ? "Connected to \(url.absoluteString)" : "No response from \(url.absoluteString)"
+        refreshCapabilities()
+    }
+
+    // MARK: - Observation
+
+    func currentObservation(includeImage: Bool) async -> Observation {
+        if screen.isFresh, let image = screen.latestImage() {
+            let analyzer = ScreenAnalyzer(includeImageByDefault: includeImage)
+            if let observation = try? await analyzer.analyze(image, includeImage: includeImage) {
+                lastObservation = observation
+                return observation
+            }
+        }
+        if browser.hasPage, let page = try? await browser.extract() {
+            let observation = BrowserPageParser.observation(from: page)
+            lastObservation = observation
+            return observation
+        }
+        let empty = Observation(
+            source: .none,
+            summary: "Nothing is visible to the agent right now.",
+            context: screen.statusDescription
+        )
+        lastObservation = empty
+        return empty
+    }
+
+    // MARK: - Actions
+
+    func perform(_ action: ActionRequest) async -> ActionResult {
+        let started = Date()
+        func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+
+        if let validation = action.validationError() {
+            return ActionResult(status: .failed, errorMessage: validation, durationMilliseconds: elapsed(), performedBy: action.kind.rawValue)
+        }
+
+        do {
+            switch action.kind {
+            case .browserOpen:
+                guard let raw = action.parameter(ActionParameters.url), let url = URL(string: raw) else {
+                    return ActionResult(status: .failed, errorMessage: "Invalid URL", performedBy: "in-app browser")
+                }
+                let ok = await browser.load(url)
+                let observation = await currentObservation(includeImage: false)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Opened “\(browser.pageTitle)” (\(browser.currentURL))" : "",
+                    errorMessage: ok ? nil : (browser.lastError ?? "The page did not load"),
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .browserSearch:
+                guard let query = action.parameter(ActionParameters.query) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing query", performedBy: "in-app browser")
+                }
+                let ok = await browser.search(query, engine: settings.searchEngine)
+                let observation = await currentObservation(includeImage: false)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Search results for “\(query)” loaded from \(browser.currentURL)" : "",
+                    errorMessage: ok ? nil : (browser.lastError ?? "Search failed"),
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .browserExtract:
+                let page = try await browser.extract()
+                let observation = BrowserPageParser.observation(from: page)
+                lastObservation = observation
+                let excerpt = TextSanitizer.truncate(page.text, limit: 2500)
+                return ActionResult(
+                    status: .succeeded,
+                    output: "\(page.title)\n\(page.url)\n\n\(excerpt)",
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .browserClick:
+                guard let text = action.parameter(ActionParameters.text) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing text", performedBy: "in-app browser")
+                }
+                let (ok, message) = try await browser.click(text: text)
+                let observation = await currentObservation(includeImage: false)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Clicked “\(message)”" : "",
+                    errorMessage: ok ? nil : message,
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .browserFill:
+                guard let field = action.parameter(ActionParameters.fieldLabel), let value = action.parameter(ActionParameters.value) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing field or value", performedBy: "in-app browser")
+                }
+                let (ok, message) = try await browser.fill(field: field, value: value)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Filled “\(field)”" : "",
+                    errorMessage: ok ? nil : message,
+                    durationMilliseconds: elapsed(),
+                    performedBy: "in-app browser"
+                )
+
+            case .browserScroll:
+                let direction = action.parameter(ActionParameters.direction) ?? "down"
+                let (ok, message) = try await browser.scroll(direction: direction)
+                let observation = await currentObservation(includeImage: false)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Scrolled \(direction) (\(message))" : "",
+                    errorMessage: ok ? nil : message,
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .browserBack:
+                let ok = await browser.back()
+                let observation = await currentObservation(includeImage: false)
+                return ActionResult(
+                    status: ok ? .succeeded : .failed,
+                    output: ok ? "Went back to \(browser.currentURL)" : "",
+                    errorMessage: ok ? nil : "There is no previous page in the agent browser",
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "in-app browser"
+                )
+
+            case .openURL:
+                guard let raw = action.parameter(ActionParameters.url), let url = URL(string: raw) else {
+                    return ActionResult(status: .failed, errorMessage: "Invalid URL", performedBy: "system")
+                }
+                let opened = await UIApplication.shared.open(url, options: [:])
+                return ActionResult(
+                    status: opened ? .succeeded : .failed,
+                    output: opened ? "iOS opened \(raw)" : "",
+                    errorMessage: opened ? nil : "iOS refused to open \(raw)",
+                    durationMilliseconds: elapsed(),
+                    performedBy: "system"
+                )
+
+            case .openApp:
+                let requested = action.parameter(ActionParameters.appName) ?? ""
+                let scheme = action.parameter(ActionParameters.scheme) ?? AppCatalog.scheme(for: requested)
+                guard let scheme, let url = AppCatalog.url(for: scheme) ?? URL(string: "\(scheme)://") else {
+                    return ActionResult(
+                        status: .failed,
+                        errorMessage: "No known URL scheme for “\(requested)”. Create a Shortcut for this app and let the agent run it instead.",
+                        durationMilliseconds: elapsed(),
+                        performedBy: "system"
+                    )
+                }
+                guard UIApplication.shared.canOpenURL(url) else {
+                    return ActionResult(
+                        status: .failed,
+                        errorMessage: "iOS says \(scheme):// cannot be opened on this device.",
+                        durationMilliseconds: elapsed(),
+                        performedBy: "system"
+                    )
+                }
+                let opened = await UIApplication.shared.open(url, options: [:])
+                return ActionResult(
+                    status: opened ? .succeeded : .failed,
+                    output: opened ? "Opened \(scheme)://" : "",
+                    errorMessage: opened ? nil : "iOS refused to open \(scheme)://",
+                    durationMilliseconds: elapsed(),
+                    performedBy: "system"
+                )
+
+            case .runShortcut:
+                guard let name = action.parameter(ActionParameters.shortcutName) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing shortcut name", performedBy: "shortcuts")
+                }
+                guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                      let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") else {
+                    return ActionResult(status: .failed, errorMessage: "Invalid shortcut name", performedBy: "shortcuts")
+                }
+                let opened = await UIApplication.shared.open(url, options: [:])
+                return ActionResult(
+                    status: opened ? .succeeded : .failed,
+                    output: opened ? "Asked Shortcuts to run “\(name)”" : "",
+                    errorMessage: opened ? nil : "Shortcuts refused to open the shortcut",
+                    durationMilliseconds: elapsed(),
+                    performedBy: "shortcuts"
+                )
+
+            case .speak:
+                let text = action.parameter(ActionParameters.text) ?? action.parameter(ActionParameters.message) ?? ""
+                speech.speak(text, rate: settings.speechRate)
+                return ActionResult(status: .succeeded, output: "Spoken aloud", durationMilliseconds: elapsed(), performedBy: "speech")
+
+            case .writeFile:
+                guard let path = action.parameter(ActionParameters.path), let content = action.parameter(ActionParameters.content) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing path or content", performedBy: "files")
+                }
+                try storage.write(Data(content.utf8), to: path)
+                let url = storage.url(for: path)
+                return ActionResult(
+                    status: .succeeded,
+                    output: "Saved \(content.count) characters to \(url.lastPathComponent)",
+                    durationMilliseconds: elapsed(),
+                    performedBy: "files"
+                )
+
+            case .copyToClipboard:
+                let text = action.parameter(ActionParameters.content) ?? action.parameter(ActionParameters.text) ?? ""
+                UIPasteboard.general.string = text
+                return ActionResult(status: .succeeded, output: "Copied \(text.count) characters", durationMilliseconds: elapsed(), performedBy: "clipboard")
+
+            case .askUser:
+                let message = action.parameter(ActionParameters.message) ?? "The agent needs your input."
+                let answer = await askUser(message)
+                return ActionResult(
+                    status: answer == nil ? .cancelled : .succeeded,
+                    output: answer ?? "",
+                    errorMessage: answer == nil ? "The user did not answer" : nil,
+                    durationMilliseconds: elapsed(),
+                    performedBy: "user"
+                )
+
+            case .externalLaunchApp:
+                guard let client = externalClient() else {
+                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                }
+                let bundleID = action.parameter(ActionParameters.bundleID) ?? settings.externalBundleID
+                try await client.launch(bundleID: bundleID)
+                return ActionResult(status: .succeeded, output: "Mac node launched \(bundleID)", durationMilliseconds: elapsed(), performedBy: "mac-node")
+
+            case .externalTap:
+                guard let client = externalClient() else {
+                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                }
+                guard let point = screenPoint(for: action) else {
+                    return ActionResult(status: .failed, errorMessage: "Could not resolve a screen position for that element", performedBy: "mac-node")
+                }
+                try await client.tap(x: Double(point.x), y: Double(point.y))
+                return ActionResult(status: .succeeded, output: "Mac node tapped (\(Int(point.x)), \(Int(point.y)))", durationMilliseconds: elapsed(), performedBy: "mac-node")
+
+            case .externalType:
+                guard let client = externalClient() else {
+                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                }
+                guard let text = action.parameter(ActionParameters.text) else {
+                    return ActionResult(status: .failed, errorMessage: "Missing text", performedBy: "mac-node")
+                }
+                try await client.type(text: text)
+                return ActionResult(status: .succeeded, output: "Mac node typed \(text.count) characters", durationMilliseconds: elapsed(), performedBy: "mac-node")
+
+            case .externalSwipe:
+                guard let client = externalClient() else {
+                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                }
+                try await client.swipe(direction: action.parameter(ActionParameters.direction) ?? "up")
+                return ActionResult(status: .succeeded, output: "Mac node swiped", durationMilliseconds: elapsed(), performedBy: "mac-node")
+
+            case .observe:
+                let observation = await currentObservation(includeImage: settings.sendScreenImages)
+                return ActionResult(
+                    status: .succeeded,
+                    output: observation.summary,
+                    durationMilliseconds: elapsed(),
+                    observation: observation,
+                    performedBy: "vision"
+                )
+
+            case .finish:
+                let text = action.parameter(ActionParameters.message) ?? action.parameter("answer") ?? "Task finished."
+                return ActionResult(status: .succeeded, output: text, durationMilliseconds: elapsed(), performedBy: "agent")
+            }
+        } catch {
+            return ActionResult(
+                status: .failed,
+                errorMessage: error.localizedDescription,
+                durationMilliseconds: elapsed(),
+                performedBy: action.kind.rawValue
+            )
+        }
+    }
+
+    private func externalClient() -> ExternalNodeClient? {
+        guard settings.externalNodeEnabled, let url = URL(string: settings.externalNodeURL) else { return nil }
+        return ExternalNodeClient(baseURL: url, token: macNodeToken())
+    }
+
+    private func screenPoint(for action: ActionRequest) -> CGPoint? {
+        let bounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? CGRect(x: 0, y: 0, width: 430, height: 932)
+        if let rawX = action.parameter("x"), let rawY = action.parameter("y"),
+           let x = Double(rawX), let y = Double(rawY) {
+            return CGPoint(x: x * bounds.width, y: y * bounds.height)
+        }
+        guard let observation = lastObservation else { return nil }
+        let identifier = action.parameter(ActionParameters.elementID)
+        let label = action.parameter(ActionParameters.elementLabel) ?? action.parameter(ActionParameters.text)
+        let element = observation.elements.first { $0.id == identifier }
+            ?? observation.elements.first { element in
+                guard let label else { return false }
+                return element.label.lowercased().contains(label.lowercased())
+            }
+        guard let element else { return nil }
+        return CGPoint(x: element.frame.centerX * bounds.width, y: element.frame.centerY * bounds.height)
+    }
+
+    // MARK: - User questions
+
+    func askUser(_ message: String) async -> String? {
+        await withCheckedContinuation { continuation in
+            userAnswerContinuation = continuation
+            pendingUserQuestion = message
+        }
+    }
+
+    func answerUserQuestion(_ text: String?) {
+        pendingUserQuestion = nil
+        userAnswerContinuation?.resume(returning: text)
+        userAnswerContinuation = nil
+    }
+
+    // MARK: - Task records
+
+    func recordOutcome(_ outcome: TaskOutcome, goal: String, startedAt: Date) async {
+        let record = TaskRecord(
+            id: UUID().uuidString,
+            goal: goal,
+            status: outcome.status,
+            summary: outcome.summary,
+            startedAt: startedAt,
+            finishedAt: Date(),
+            steps: outcome.steps,
+            deliverables: outcome.deliverables
+        )
+        try? await history.add(record)
+        if outcome.status == .completed {
+            try? await memory.add(
+                text: "Task “\(goal)” finished. Result: \(TextSanitizer.truncate(outcome.summary, limit: 600))",
+                kind: .taskSummary,
+                tags: ["task"],
+                importance: 0.4
+            )
+        }
+        await diagnostics.append(.info, "task \(outcome.status.rawValue): \(TextSanitizer.truncate(goal, limit: 120))")
+    }
+
+    // MARK: - Headless runs
+
+    func runHeadless(goal: String) async -> TaskOutcome {
+        let startedAt = Date()
+        let client: LLMClient
+        do {
+            client = try makeClient()
+        } catch {
+            return TaskOutcome(status: .failed, summary: error.localizedDescription, errorMessage: error.localizedDescription)
+        }
+        let snapshot = capabilitySnapshot()
+        let registry = CapabilityRegistry()
+        let systemPrompt = PromptBuilder.system(settings: settings, capabilities: registry.promptSummary(snapshot))
+        let planner = LLMAgentPlanner(client: client, settings: settings, systemPrompt: systemPrompt)
+        let engine = TaskEngine(
+            planner: planner,
+            executor: executor,
+            policy: SecurityPolicy(allowExternalNode: settings.externalNodeEnabled, autoApproveLowRisk: false),
+            confirmer: DenyAllConfirmer(),
+            logger: logger,
+            config: TaskEngine.Configuration(maxSteps: settings.maxSteps, maxReplans: settings.maxReplans),
+            emit: { _ in }
+        )
+        let memoryContext = await memory.contextBlock(query: goal)
+        let outcome = await engine.run(
+            task: AgentTask(goal: goal, allowScreenImages: settings.sendScreenImages),
+            memory: memoryContext
+        )
+        await recordOutcome(outcome, goal: goal, startedAt: startedAt)
+        return outcome
+    }
+
+    func runQueuedTasksInBackground() async {
+        let goals = BackgroundAutomation.queuedGoals
+        guard !goals.isEmpty else { return }
+        var remaining = goals
+        for goal in goals {
+            let outcome = await runHeadless(goal: goal)
+            BackgroundAutomation.postNotification(
+                title: outcome.status == .completed ? "Skydive finished a background task" : "Skydive stopped a background task",
+                body: TextSanitizer.truncate(outcome.summary, limit: 180)
+            )
+            remaining.removeAll { $0 == goal }
+            BackgroundAutomation.setQueuedGoals(remaining)
+            queuedGoals = remaining
+            if outcome.status == .cancelled { break }
+        }
+    }
+
+    func enqueueGoal(_ goal: String) {
+        let trimmed = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var goals = BackgroundAutomation.queuedGoals
+        goals.append(trimmed)
+        BackgroundAutomation.setQueuedGoals(goals)
+        queuedGoals = goals
+    }
+
+    func removeQueuedGoal(at index: Int) {
+        var goals = BackgroundAutomation.queuedGoals
+        guard goals.indices.contains(index) else { return }
+        goals.remove(at: index)
+        BackgroundAutomation.setQueuedGoals(goals)
+        queuedGoals = goals
+    }
+}
+
+/// Thin adapter that lets the core engine call into the app's services.
+final class AppActionExecutor: ActionExecuting, @unchecked Sendable {
+    private let environment: AppEnvironment
+
+    init(environment: AppEnvironment) {
+        self.environment = environment
+    }
+
+    func observe(_ request: ObservationRequest) async throws -> Observation {
+        await environment.currentObservation(includeImage: request.includeImage)
+    }
+
+    func perform(_ action: ActionRequest) async throws -> ActionResult {
+        await environment.perform(action)
+    }
+
+    func capabilitySnapshot() async -> DeviceCapabilitySnapshot {
+        await environment.capabilitySnapshot()
+    }
+}
