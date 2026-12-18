@@ -1,5 +1,6 @@
 #if canImport(Vision)
 import Foundation
+import SkydiveCore
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers

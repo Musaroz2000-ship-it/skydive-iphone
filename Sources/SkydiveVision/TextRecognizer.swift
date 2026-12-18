@@ -1,5 +1,6 @@
 #if canImport(Vision)
 import Foundation
+import SkydiveCore
 import Vision
 import CoreGraphics
 

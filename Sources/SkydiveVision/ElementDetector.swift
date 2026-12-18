@@ -1,5 +1,6 @@
 #if canImport(Vision)
 import Foundation
+import SkydiveCore
 
 /// Turns OCR lines into tappable/readable elements. Purely geometric and deterministic so the
 /// behaviour can be tested without a real screen recording.

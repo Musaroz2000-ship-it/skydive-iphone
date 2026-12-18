@@ -1,5 +1,6 @@
 #if canImport(Vision)
 import Foundation
+import SkydiveCore
 import CoreGraphics
 
 /// Full pipeline for a ReplayKit frame: OCR → element inference → observation (optionally with a

@@ -1,5 +1,6 @@
 #if canImport(Vision)
 import Foundation
+import SkydiveCore
 
 public enum ScreenDiffEngine {
     /// Compares two observations by element label. Position changes are ignored on purpose: pages
