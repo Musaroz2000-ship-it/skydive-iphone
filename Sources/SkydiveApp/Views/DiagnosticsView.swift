@@ -23,7 +23,7 @@ struct DiagnosticsView: View {
                 infoRow(L10n.t("Версия", "Version"), appVersion)
             }
 
-            Section {
+            Section(L10n.t("Скорость модели", "Model speed")) {
                 if let average = environment.timings.averageFirstTokenMilliseconds() {
                     infoRow(L10n.t("Средний первый токен", "Average first token"), "\(average) " + L10n.t("мс", "ms"))
                 }
@@ -45,14 +45,9 @@ struct DiagnosticsView: View {
                             .foregroundStyle(Palette.textSecondary)
                     }
                 }
-            } header: {
-                HStack {
-                    Text(L10n.t("Скорость модели", "Model speed"))
-                    Spacer()
-                    Button(action: resetTimings) {
-                        Text(L10n.t("Сбросить", "Reset"))
-                            .font(.caption)
-                    }
+                Button(action: resetTimings) {
+                    Text(L10n.t("Сбросить замеры", "Reset measurements"))
+                        .font(.caption)
                 }
             }
 
@@ -69,7 +64,7 @@ struct DiagnosticsView: View {
                 }
             }
 
-            Section {
+            Section(L10n.t("Журнал", "Log")) {
                 if entries.isEmpty {
                     Text(L10n.t("Записей в журнале пока нет.", "No log entries yet."))
                         .font(.caption)
@@ -90,10 +85,7 @@ struct DiagnosticsView: View {
                             .textSelection(.enabled)
                     }
                 }
-            } header: {
-                HStack {
-                    Text(L10n.t("Журнал", "Log"))
-                    Spacer()
+                HStack(spacing: 16) {
                     Button(action: copyLog) {
                         Text(copied ? L10n.t("Скопировано", "Copied") : L10n.t("Копировать", "Copy"))
                             .font(.caption)
