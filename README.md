@@ -135,9 +135,10 @@ requires a new build. Vision models are flagged; screen images are only attached
 
 * `Core CI` (Linux, official `swift:5.10` container) — green: `swift build --target SkydiveCore` and
   **114 tests, 0 failures**.
-* `iOS CI` (`macos-15`) — green: `swift test`, `xcodegen generate`, then a
+* `iOS CI` (`macos-15`) — green on run
+  [`50419809629`](../../actions/runs/50419809629): `swift test`, `xcodegen generate`, then a
   Release device build (`-sdk iphoneos`, `CODE_SIGNING_ALLOWED=NO`) packaged into
-  `Skydive-unsigned.ipa` with `Payload/Skydive.app`.
+  `Skydive-unsigned.ipa` with `Payload/Skydive.app` (1.4 MB artifact `Skydive-unsigned-ipa`).
 * The packaged app contains `PlugIns/SkydiveBroadcast.appex`
   (`NSExtensionPointIdentifier = com.apple.broadcast-services-upload`). The job asserts the embedded
   extension, the bundle-id prefix rule and `group.com.skydive.app` in both entitlements before it

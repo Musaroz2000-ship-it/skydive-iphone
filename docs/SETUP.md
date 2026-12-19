@@ -31,6 +31,24 @@ In Xcode, select the `Skydive` target → *Signing & Capabilities*:
 
 Free Apple IDs can sign the app; broadcast extensions usually require a paid account.
 
+## 2b. Language
+
+The app ships Russian-first. **Настройки агента → Язык** switches the interface and the model
+answers between Russian and English, and toggles the automatic translation of answers that ignore
+the language directive. Nothing else needs to be configured: speech recognition and speech output
+follow the same setting.
+
+## 2c. Installing on an iPhone without a Mac (eSign)
+
+`iOS CI` uploads `Skydive-unsigned-ipa` on every push. To install it on your own device:
+
+1. Download the artifact from the workflow run, unpack `Skydive-unsigned.ipa`.
+2. Open eSign → *Sign* → pick the IPA → choose your certificate and provisioning profile →
+   sign. The bundle id in the profile must match the app's bundle id.
+3. Install the signed IPA. If the app was signed with a wildcard profile, the broadcast extension
+   and the App Group may be unavailable; the app then reports screen capture as missing instead of
+   failing silently.
+
 ## 3. Add an API key
 
 Launch the app → **Models**:
@@ -115,3 +133,6 @@ provisioning profile on the device.
 | Mac node 401 | Token mismatch | Use the same token in app and node |
 | Mac node 500 with “idb is not installed” | idb missing | Install idb-companion and fb-idb |
 | Build error about App Group | Entitlement missing | Add App Groups to both targets |
+| “Заблокировано политикой безопасности: некорректное действие … text, selector или element_id” | The model produced an action with no usable target | Fixed in the current build; if it reappears, Diagnostics shows the exact action and the screen state |
+| Answer arrives in English | The model ignored the language directive | Check that *Переводить ответы на русский* is on; the log shows the translation request |
+| Answer takes long to start | Provider queue, not the app | Diagnostics → *Скорость модели* shows first-token time; try another free model |
