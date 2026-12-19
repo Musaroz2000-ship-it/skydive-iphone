@@ -2,7 +2,8 @@ import Foundation
 
 /// One measured model round trip. `firstTokenMilliseconds` is the number the user feels: how long
 /// the screen stays empty after they hit send.
-public struct LLMTiming: Sendable, Equatable {
+public struct LLMTiming: Sendable, Equatable, Identifiable {
+    public let id: UUID
     public var stage: String
     public var firstTokenMilliseconds: Int?
     public var totalMilliseconds: Int
@@ -14,8 +15,10 @@ public struct LLMTiming: Sendable, Equatable {
         firstTokenMilliseconds: Int?,
         totalMilliseconds: Int,
         promptCharacters: Int = 0,
-        outputCharacters: Int = 0
+        outputCharacters: Int = 0,
+        id: UUID = UUID()
     ) {
+        self.id = id
         self.stage = stage
         self.firstTokenMilliseconds = firstTokenMilliseconds
         self.totalMilliseconds = totalMilliseconds

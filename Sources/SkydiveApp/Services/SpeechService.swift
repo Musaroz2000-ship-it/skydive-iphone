@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Speech
+import SkydiveCore
 
 /// Voice input (Speech framework) and output (AVSpeechSynthesizer). Everything stays on device
 /// when the recognizer supports it.

@@ -35,7 +35,7 @@ struct DiagnosticsView: View {
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
-                ForEach(Array(timings.enumerated()), id: \.offset) { _, timing in
+                ForEach(timings) { timing in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(timing.stage)
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
@@ -49,11 +49,10 @@ struct DiagnosticsView: View {
                 HStack {
                     Text(L10n.t("Скорость модели", "Model speed"))
                     Spacer()
-                    Button(L10n.t("Сбросить", "Reset")) {
-                        environment.timings.reset()
-                        timings = []
+                    Button(action: resetTimings) {
+                        Text(L10n.t("Сбросить", "Reset"))
+                            .font(.caption)
                     }
-                    .font(.caption)
                 }
             }
 
@@ -95,19 +94,15 @@ struct DiagnosticsView: View {
                 HStack {
                     Text(L10n.t("Журнал", "Log"))
                     Spacer()
-                    Button(copied ? L10n.t("Скопировано", "Copied") : L10n.t("Копировать", "Copy")) {
-                        UIPasteboard.general.string = renderLog()
-                        copied = true
+                    Button(action: copyLog) {
+                        Text(copied ? L10n.t("Скопировано", "Copied") : L10n.t("Копировать", "Copy"))
+                            .font(.caption)
                     }
-                    .font(.caption)
-                    Button(L10n.t("Очистить", "Clear")) {
-                        Task {
-                            await environment.diagnostics.clear()
-                            entries = []
-                        }
+                    Button(action: clearLog) {
+                        Text(L10n.t("Очистить", "Clear"))
+                            .font(.caption)
+                            .foregroundStyle(Palette.danger)
                     }
-                    .font(.caption)
-                    .foregroundStyle(Palette.danger)
                 }
             }
         }
@@ -117,6 +112,23 @@ struct DiagnosticsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
         .refreshable { await reload() }
+    }
+
+    private func resetTimings() {
+        environment.timings.reset()
+        timings = []
+    }
+
+    private func copyLog() {
+        UIPasteboard.general.string = renderLog()
+        copied = true
+    }
+
+    private func clearLog() {
+        Task {
+            await environment.diagnostics.clear()
+            entries = []
+        }
     }
 
     private func reload() async {
