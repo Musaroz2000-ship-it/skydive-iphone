@@ -71,7 +71,10 @@ Then: set your bundle id and App Group, run on the device, open **Models**, past
 2. **Observe** — a ReplayKit frame goes through Vision OCR into normalized elements, or the
    in-app browser DOM is used when that is the active surface.
 3. **Analyze** — the model picks exactly one action from `allowed_actions`, a list computed from
-   the live capability snapshot. It cannot request an action the device cannot perform.
+   the live capability snapshot. It cannot request an action the device cannot perform. The prompt
+   carries the full parameter contract for those actions, and `ActionNormalizer` folds the aliases
+   models invent (`label`, `element`, `css`, `arguments`…) into the canonical keys before the
+   security policy and the executor see the action.
 4. **Act** — the app executes it: JS in its own page, a URL scheme, a Shortcut, a file write, a
    confirmed tap on the Mac node.
 5. **Verify** — the model judges the expected outcome against the new observation; if it fails, a
@@ -80,6 +83,31 @@ Then: set your bundle id and App Group, run on the device, open **Models**, past
    Budgets (`maxSteps`, `maxReplans`) stop runaway loops.
 
 Architecture and guarantees: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Язык интерфейса
+
+Приложение по умолчанию полностью на русском: экраны, статусы, ошибки, план задачи, подсказки
+Siri, распознавание речи и озвучка (`ru-RU`). Системный промпт требует отвечать по-русски и
+сохранять без изменений код, URL, JSON и имена API. Если провайдер всё равно ответил по-английски,
+`LanguageGuard` это замечает и один короткий запрос переводит ответ — переключатель находится в
+**Настройки агента → Язык**. Английский интерфейс остаётся доступен там же.
+
+## Performance
+
+Every model call is measured: first-token latency, total time, prompt and answer size. The numbers
+appear in **Diagnostics → Model speed** and in the log, so a slow provider is visible instead of
+guessed.
+
+What the app does to keep answers fast:
+
+* one shared `URLSession` for the whole process, so TLS connections are reused between messages;
+* screen analysis raced against a 1.5 s deadline and memory lookup in parallel — a slow OCR pass can
+  no longer delay the first token;
+* streamed deltas coalesced into ~25 UI updates per second instead of one SwiftUI pass per token;
+* explicit statuses (`подключение` → `генерация` → `печатаю` → `готово`) so the screen never looks
+  frozen;
+* no duplicate or retried requests: one user message produces exactly one streamed completion (plus
+  one optional translation when the answer ignored the language directive).
 
 ## Models
 
@@ -106,8 +134,8 @@ requires a new build. Vision models are flagged; screen images are only attached
 ## Verification status
 
 * `Core CI` (Linux, official `swift:5.10` container) — green: `swift build --target SkydiveCore` and
-  **89 tests, 0 failures**.
-* `iOS CI` (`macos-15`) — green: `swift test` (**97 tests, 0 failures**), `xcodegen generate`, then a
+  **114 tests, 0 failures**.
+* `iOS CI` (`macos-15`) — green: `swift test`, `xcodegen generate`, then a
   Release device build (`-sdk iphoneos`, `CODE_SIGNING_ALLOWED=NO`) packaged into
   `Skydive-unsigned.ipa` with `Payload/Skydive.app`.
 * The packaged app contains `PlugIns/SkydiveBroadcast.appex`
@@ -127,13 +155,26 @@ Sources/SkydiveCore           Models, AI, Engine, Memory, Persistence, Web (no U
 Sources/SkydiveVision         Vision OCR, element inference, screen diff
 Sources/SkydiveApp            SwiftUI app, services, intents
 Sources/SkydiveBroadcast      ReplayKit broadcast upload extension
-Tests/SkydiveCoreTests        84 unit tests (run on Linux and macOS)
+Tests/SkydiveCoreTests        114 unit tests (run on Linux and macOS)
 Tests/SkydiveVisionTests      element inference tests (macOS)
 mac-node/                     optional Python bridge for real taps via idb
 project.yml                   XcodeGen definition (app + extension + entitlements + plist)
 docs/                         research, architecture, security, limitations, setup
 .github/workflows/            Core CI (Linux) and iOS CI (macOS)
 ```
+
+## Troubleshooting
+
+**«Заблокировано политикой безопасности: некорректное действие: нужен один из параметров: text,
+selector или element_id»** — this was a real bug: the prompt listed action names without their
+parameters, so models invented keys and the validator rejected the call. Fixed in `ActionSchema`
+(published contract), `ActionNormalizer` (aliases and element ids) and the DOM scripts (selector
+support). If you still see it, the model returned an action with no usable target at all — the app
+now says exactly which id or selector was missing.
+
+**Пустой ответ или таймаут** — check **Diagnostics**: the log shows the HTTP status and the measured
+first-token time. Free provider tiers queue during peak hours; switching the model does not require
+a new build.
 
 ## Docs
 

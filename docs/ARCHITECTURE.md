@@ -48,9 +48,45 @@ Guarantees:
 
 ## Action model
 
-`ActionKind` is a closed enum. Every kind has a parameter contract (`validationError()`), a risk
-level and a real implementation in `AppActionExecutor`. The model cannot request an action that is
-not in `allowed_actions`, and `CapabilityRegistry` computes that list from a live snapshot:
+`ActionKind` is a closed enum. Every kind has a parameter contract (`ActionSchema`), a validator
+(`validationError()`), a risk level and a real implementation in `AppActionExecutor`. The model
+cannot request an action that is not in `allowed_actions`, and `CapabilityRegistry` computes that
+list from a live snapshot:
+
+### Parameter contract, normalization and validation
+
+Three components read the same source of truth, which is what keeps them from drifting apart:
+
+1. `ActionSchema.parameters(for:)` declares canonical names, aliases and hints per action, and
+   `ActionSchema.promptContract(for:)` renders it into the plan, decision and replan prompts. The
+   model is told exactly which keys to use.
+2. `ActionNormalizer` folds everything else into those keys: `label`/`element`/`css`/`id`,
+   `arguments`/`args` bags, flat action fields, schemeless URLs (`example.com` → `https://…`),
+   Russian or English scroll directions, and observation element ids resolved to visible labels.
+   Unknown keys are preserved but ignored.
+3. `ActionRequest.validationError()` runs on the normalized action and reports the exact missing
+   key. `TaskEngine` normalizes **before** `SecurityPolicy`, so the policy always inspects canonical
+   parameters and normalization can never widen what is allowed.
+
+`browserClick` and `browserFill` accept `text`, `selector` or `element_id`; the injected DOM
+scripts match by CSS selector first and fall back to a visible-label match, so a model that knows
+either the DOM shape or the visible text succeeds.
+
+### Latency path
+
+```
+user message
+  ├─ memory lookup (actor, off the main actor)      ─┐
+  ├─ screen analysis raced with a 1.5 s deadline     ├─ parallel
+  └─ request build + shared URLSession               ─┘
+        ↓ SSE stream (shared TLS connection)
+     deltas coalesced to ~25 UI updates/s
+        ↓
+     LanguageGuard → optional one-shot translation
+```
+
+`LLMTiming` records first-token and total time per call (`plan`, `decide`, `verify`, `replan`,
+`answer`, `chat`); `TimingCollector` keeps the last 40 samples for the Diagnostics screen.
 
 | Capability | Backing API | Availability probe |
 |---|---|---|

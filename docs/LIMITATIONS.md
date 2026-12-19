@@ -42,13 +42,16 @@
   need confirmation is blocked and reported in the notification.
 * The Mac node's `/swipe` uses screen dimensions from `--width/--height` (defaults for iPhone 15 Pro
   Max). Adjust for other devices.
-* The app has no App Store packaging: no privacy manifest file yet, no App Store screenshots, no
-  localization beyond English strings in code.
+* The app has no App Store packaging: no privacy manifest file yet and no App Store screenshots.
+  UI localization is in code (`L10n.t(ru:en:)`) with Russian as the default, not `.strings` files.
+* The automatic translation fallback costs one extra short request and only fires when a model
+  ignores the language directive. It is a setting (`Настройки агента → Язык`), not a guarantee of
+  perfect translation of technical terms.
 
 ## Verification status
 
 * `swift build --target SkydiveCore` and `swift test --filter SkydiveCoreTests` pass on Linux with
-  Swift 5.10.1 (84 tests).
+  Swift 6.0.3 (114 tests).
 * Vision and app targets require Apple SDKs. The repository ships a macOS GitHub Actions workflow
   (`iOS CI`) that runs `swift test` and an `xcodebuild` simulator build; run it in your fork/CI to
   verify the Apple-only code on your machine.

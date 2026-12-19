@@ -308,10 +308,14 @@ final class AppEnvironment: ObservableObject {
                 let selector = action.parameter(ActionParameters.selector)
                 let text = action.parameter(ActionParameters.text)
                 guard selector != nil || text != nil else {
+                    let missingID = action.parameter(ActionParameters.elementID)
                     return ActionResult(
                         status: .failed,
-                        errorMessage: L10n.t("нужен один из параметров: text, selector или element_id",
-                                             "one of text, selector or element_id is required"),
+                        errorMessage: missingID.map {
+                            L10n.t("элемент с id «\($0)» не найден на текущем экране",
+                                   "no element with id “\($0)” on the current screen")
+                        } ?? L10n.t("нужен один из параметров: text, selector или element_id",
+                                     "one of text, selector or element_id is required"),
                         performedBy: "in-app browser"
                     )
                 }
@@ -347,10 +351,14 @@ final class AppEnvironment: ObservableObject {
                 let selector = action.parameter(ActionParameters.selector)
                 let field = action.parameter(ActionParameters.fieldLabel)
                 guard selector != nil || field != nil else {
+                    let missingID = action.parameter(ActionParameters.elementID)
                     return ActionResult(
                         status: .failed,
-                        errorMessage: L10n.t("нужен один из параметров: field, selector или element_id",
-                                             "one of field, selector or element_id is required"),
+                        errorMessage: missingID.map {
+                            L10n.t("поле с id «\($0)» не найдено на текущем экране",
+                                   "no field with id “\($0)” on the current screen")
+                        } ?? L10n.t("нужен один из параметров: field, selector или element_id",
+                                     "one of field, selector or element_id is required"),
                         performedBy: "in-app browser"
                     )
                 }
