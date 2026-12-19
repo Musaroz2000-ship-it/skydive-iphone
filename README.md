@@ -134,7 +134,7 @@ requires a new build. Vision models are flagged; screen images are only attached
 ## Verification status
 
 * `Core CI` (Linux, official `swift:5.10` container) — green: `swift build --target SkydiveCore` and
-  **114 tests, 0 failures**.
+  **116 tests, 0 failures**.
 * `iOS CI` (`macos-15`) — green on run
   [`50419809629`](../../actions/runs/50419809629): `swift test`, `xcodegen generate`, then a
   Release device build (`-sdk iphoneos`, `CODE_SIGNING_ALLOWED=NO`) packaged into
@@ -156,7 +156,7 @@ Sources/SkydiveCore           Models, AI, Engine, Memory, Persistence, Web (no U
 Sources/SkydiveVision         Vision OCR, element inference, screen diff
 Sources/SkydiveApp            SwiftUI app, services, intents
 Sources/SkydiveBroadcast      ReplayKit broadcast upload extension
-Tests/SkydiveCoreTests        114 unit tests (run on Linux and macOS)
+Tests/SkydiveCoreTests        116 unit tests (run on Linux and macOS)
 Tests/SkydiveVisionTests      element inference tests (macOS)
 mac-node/                     optional Python bridge for real taps via idb
 project.yml                   XcodeGen definition (app + extension + entitlements + plist)

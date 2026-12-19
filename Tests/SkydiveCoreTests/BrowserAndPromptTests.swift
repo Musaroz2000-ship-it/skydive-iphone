@@ -34,6 +34,21 @@ final class BrowserScriptTests: XCTestCase {
         XCTAssertTrue(script.contains("'Email'"))
     }
 
+    func testClickSelectorUsesQuerySelectorAndEscapesQuotes() {
+        let script = BrowserScript.clickSelector("#submit")
+        XCTAssertTrue(script.contains("document.querySelector('#submit')"))
+        XCTAssertTrue(script.contains("el.click()"))
+        let hostile = BrowserScript.clickSelector("a[title='x']")
+        XCTAssertFalse(hostile.contains("querySelector('a[title='x']')"))
+    }
+
+    func testFillSelectorEscapesValue() {
+        let script = BrowserScript.fillSelector("input[name=q]", value: "it's")
+        XCTAssertTrue(script.contains("input[name=q]"))
+        XCTAssertTrue(script.contains("it\\'s"))
+        XCTAssertTrue(script.contains("dispatchEvent"))
+    }
+
     func testScrollDirections() {
         XCTAssertTrue(BrowserScript.scroll(direction: "top").contains("window.scrollTo(0, 0)"))
         XCTAssertTrue(BrowserScript.scroll(direction: "bottom").contains("scrollHeight"))
