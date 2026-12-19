@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+Skydive.xcodeproj/
+*.ipa
+*.dSYM.zip
+.env
+__pycache__/
+*.pyc

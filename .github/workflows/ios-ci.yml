@@ -1,0 +1,157 @@
+name: iOS CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT: Skydive.xcodeproj
+  SCHEME: Skydive
+  CONFIGURATION: Release
+  APP_NAME: Skydive
+
+jobs:
+  build-ipa:
+    name: Release device build + unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          set -x
+          xcodebuild -version
+          xcode-select -p
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -showsdks
+          swift --version
+
+      - name: Swift package tests
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee package-tests.log
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          set -o pipefail
+          xcodegen generate 2>&1 | tee xcodegen.log
+          xcodebuild -list -project "$PROJECT" | tee project-structure.log
+
+      - name: Build for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/${CONFIGURATION}-iphoneos/${APP_NAME}.app"
+          test -d "$APP_PATH"
+          rm -rf Payload "${APP_NAME}-unsigned.ipa"
+          mkdir -p Payload
+          cp -R "$APP_PATH" "Payload/${APP_NAME}.app"
+          zip -qry "${APP_NAME}-unsigned.ipa" Payload
+          ls -la "${APP_NAME}-unsigned.ipa"
+          shasum -a 256 "${APP_NAME}-unsigned.ipa" | tee ipa-sha256.txt
+
+      - name: Verify bundle contents
+        run: |
+          set -euo pipefail
+          APP="Payload/${APP_NAME}.app"
+          APPEX="$APP/PlugIns/SkydiveBroadcast.appex"
+          {
+            echo "== IPA listing =="
+            unzip -l "${APP_NAME}-unsigned.ipa"
+            echo
+            echo "== App bundle =="
+            ls -la "$APP"
+            echo
+            echo "== PlugIns =="
+            ls -la "$APP/PlugIns" || echo "NO PlugIns DIRECTORY"
+            echo
+            echo "== App Info.plist =="
+            /usr/libexec/PlistBuddy -c 'Print' "$APP/Info.plist" || true
+            echo
+            echo "== App bundle id =="
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+            echo "== App minimum OS =="
+            /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" || true
+            echo
+            if [ -d "$APPEX" ]; then
+              echo "== Extension Info.plist =="
+              /usr/libexec/PlistBuddy -c 'Print' "$APPEX/Info.plist" || true
+              echo "== Extension bundle id =="
+              /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist"
+              echo "== Extension point =="
+              /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist"
+            else
+              echo "ERROR: ReplayKit extension is not embedded"; exit 1
+            fi
+            echo
+            echo "== Source entitlements (app) =="
+            cat Sources/SkydiveApp/Skydive.entitlements
+            echo "== Source entitlements (extension) =="
+            cat Sources/SkydiveBroadcast/SkydiveBroadcast.entitlements
+            echo
+            echo "== Signature state (expected: unsigned) =="
+            codesign -dv "$APP" 2>&1 || true
+          } | tee verification.log
+
+      - name: Assert extension and App Group
+        run: |
+          set -euo pipefail
+          APP="Payload/${APP_NAME}.app"
+          APPEX="$APP/PlugIns/SkydiveBroadcast.appex"
+          test -d "$APPEX" || { echo "ReplayKit extension missing"; exit 1; }
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          EXT_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist")
+          EXT_POINT=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist")
+          test "$EXT_POINT" = "com.apple.broadcast-services-upload"
+          case "$EXT_ID" in "$APP_ID".*) ;; *) echo "Extension id $EXT_ID is not prefixed by $APP_ID"; exit 1;; esac
+          grep -q "group.com.skydive.app" Sources/SkydiveApp/Skydive.entitlements
+          grep -q "group.com.skydive.app" Sources/SkydiveBroadcast/SkydiveBroadcast.entitlements
+          echo "OK: $APP_ID + $EXT_ID ($EXT_POINT), App Group group.com.skydive.app declared in both entitlements"
+
+      - name: Upload IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skydive-unsigned-ipa
+          path: |
+            Skydive-unsigned.ipa
+            ipa-sha256.txt
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build.log
+            package-tests.log
+            xcodegen.log
+            project-structure.log
+            verification.log
+          if-no-files-found: warn
