@@ -15,15 +15,15 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             ChatView()
-                .tabItem { Label("Agent", systemImage: "sparkles") }
+                .tabItem { Label(L10n.t("Агент", "Agent"), systemImage: "sparkles") }
                 .tag(Tab.agent)
 
             BrowserView()
-                .tabItem { Label("Browser", systemImage: "globe") }
+                .tabItem { Label(L10n.t("Браузер", "Browser"), systemImage: "globe") }
                 .tag(Tab.browser)
 
             ConsoleView()
-                .tabItem { Label("Console", systemImage: "slider.horizontal.3") }
+                .tabItem { Label(L10n.t("Настройки", "Console"), systemImage: "slider.horizontal.3") }
                 .tag(Tab.console)
         }
         .tint(Palette.accent)

@@ -152,7 +152,7 @@ struct VoiceOrb: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isListening ? "Stop listening" : "Start voice command")
+        .accessibilityLabel(isListening ? L10n.t("Остановить запись", "Stop listening") : L10n.t("Начать голосовую команду", "Start voice command"))
         .onAppear {
             withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
                 breathe = true

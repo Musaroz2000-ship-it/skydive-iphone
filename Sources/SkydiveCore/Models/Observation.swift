@@ -169,7 +169,7 @@ public struct Observation: Codable, Sendable {
         self.imageHeight = imageHeight
     }
 
-    public static let empty = Observation(source: .none, summary: "No observation available")
+    public static var empty: Observation { Observation(source: .none, summary: L10n.t("Наблюдение недоступно", "No observation available")) }
 
     /// Compact, token-efficient description of what the agent can currently see and touch.
     public func promptDescription(maxElements: Int = 80, maxTextCharacters: Int = 4000) -> String {

@@ -14,7 +14,7 @@ final class SecurityPolicyTests: XCTestCase {
         guard case .deny(let reason) = policy.evaluate(action) else {
             return XCTFail("password fill must be denied")
         }
-        XCTAssertTrue(reason.contains("password"))
+        XCTAssertTrue(reason.contains("парол") || reason.contains("password"))
     }
 
     func testDeniesSandboxEscapeInWriteFile() {
@@ -38,7 +38,7 @@ final class SecurityPolicyTests: XCTestCase {
         guard case .deny(let reason) = policy.evaluate(action) else {
             return XCTFail("external node must be denied when disabled")
         }
-        XCTAssertTrue(reason.contains("external Mac node"))
+        XCTAssertTrue(reason.contains("Mac-узел") || reason.contains("Mac node"))
     }
 
     func testExternalNodeRequiresConfirmationWhenEnabled() {

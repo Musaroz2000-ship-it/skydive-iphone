@@ -10,7 +10,21 @@ public protocol LLMClient: Sendable {
 }
 
 public enum LLMClientFactory {
-    public static func make(settings: AgentSettings, apiKey: String, session: URLSession = .shared) throws -> LLMClient {
+    /// One session for the whole app. A fresh `URLSession` per message throws away the TLS
+    /// connection pool, which used to add a full handshake to every single answer.
+    public static let sharedSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 180
+        configuration.timeoutIntervalForResource = 600
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpMaximumConnectionsPerHost = 4
+        #if canImport(Darwin)
+        configuration.waitsForConnectivity = false
+        #endif
+        return URLSession(configuration: configuration)
+    }()
+
+    public static func make(settings: AgentSettings, apiKey: String, session: URLSession = LLMClientFactory.sharedSession) throws -> LLMClient {
         let rawBase = settings.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawBase.isEmpty else { throw LLMError.invalidURL("(empty base URL)") }
         guard let url = URL(string: rawBase), url.scheme != nil, url.host != nil else {

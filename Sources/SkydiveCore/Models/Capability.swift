@@ -20,20 +20,20 @@ public enum CapabilityID: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .inAppBrowser: return "In-app browser"
-        case .webSearch: return "Web search"
-        case .deepLinks: return "Deep links & URL schemes"
-        case .shortcuts: return "Shortcuts"
-        case .appIntents: return "App Intents"
-        case .screenCapture: return "Screen capture"
-        case .ocr: return "OCR / Vision"
-        case .speechInput: return "Voice input"
-        case .speechOutput: return "Voice output"
-        case .fileSystem: return "Files"
-        case .clipboard: return "Clipboard"
-        case .externalNode: return "External Mac node"
-        case .backgroundAutomation: return "Background automation"
-        case .systemAutomation: return "System-wide automation"
+        case .inAppBrowser: return L10n.t("Встроенный браузер", "In-app browser")
+        case .webSearch: return L10n.t("Веб-поиск", "Web search")
+        case .deepLinks: return L10n.t("Deep links и URL-схемы", "Deep links & URL schemes")
+        case .shortcuts: return L10n.t("Ярлыки Shortcuts", "Shortcuts")
+        case .appIntents: return L10n.t("App Intents", "App Intents")
+        case .screenCapture: return L10n.t("Запись экрана", "Screen capture")
+        case .ocr: return L10n.t("OCR / Vision", "OCR / Vision")
+        case .speechInput: return L10n.t("Голосовой ввод", "Voice input")
+        case .speechOutput: return L10n.t("Голосовой вывод", "Voice output")
+        case .fileSystem: return L10n.t("Файлы", "Files")
+        case .clipboard: return L10n.t("Буфер обмена", "Clipboard")
+        case .externalNode: return L10n.t("Внешний Mac-узел", "External Mac node")
+        case .backgroundAutomation: return L10n.t("Фоновые задачи", "Background automation")
+        case .systemAutomation: return L10n.t("Системная автоматизация", "System-wide automation")
         }
     }
 }
@@ -50,9 +50,9 @@ public enum CapabilityAvailability: Sendable, Equatable {
 
     public var label: String {
         switch self {
-        case .available: return "Available"
-        case .needsPermission: return "Needs permission"
-        case .unavailable: return "Unavailable"
+        case .available: return L10n.t("Доступно", "Available")
+        case .needsPermission: return L10n.t("Нужно разрешение", "Needs permission")
+        case .unavailable: return L10n.t("Недоступно", "Unavailable")
         }
     }
 

@@ -40,7 +40,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
 
     func load(_ url: URL, timeout: TimeInterval = 25) async -> Bool {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            lastError = "Only http(s) pages can be opened in the agent browser."
+            lastError = L10n.t("В браузере агента можно открывать только http(s) страницы.", "Only http(s) pages can be opened in the agent browser.")
             return false
         }
         isLoading = true
@@ -52,7 +52,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
             webView.load(URLRequest(url: url))
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 guard let self, self.isLoading else { return }
-                self.lastError = "Timed out loading \(url.host ?? url.absoluteString)"
+                self.lastError = L10n.t("Истекло время загрузки \(url.host ?? url.absoluteString)", "Timed out loading \(url.host ?? url.absoluteString)")
                 self.isLoading = false
                 self.waiter.finish(false)
             }
@@ -68,7 +68,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
 
     func search(_ query: String, engine: AgentSettings.SearchEngine) async -> Bool {
         guard let url = engine.searchURL(query: query) else {
-            lastError = "Could not build a search URL."
+            lastError = L10n.t("Не удалось построить адрес поиска.", "Could not build a search URL.")
             return false
         }
         return await load(url)
@@ -102,7 +102,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
     func extract() async throws -> BrowserPageParser.Page {
         let json = try await evaluate(BrowserScript.extract())
         guard let page = BrowserPageParser.parse(json: json) else {
-            throw ExecutorError.failed("The page returned an unreadable DOM snapshot.")
+            throw ExecutorError.failed(L10n.t("Страница вернула нечитаемый снимок DOM.", "The page returned an unreadable DOM snapshot."))
         }
         currentURL = page.url
         pageTitle = page.title
@@ -117,6 +117,20 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
             _ = await waitForReady()
         }
         return result
+    }
+
+    func click(selector: String) async throws -> (Bool, String) {
+        let json = try await evaluate(BrowserScript.clickSelector(selector))
+        let result = BrowserActionResult.parse(json)
+        if result.ok {
+            _ = await waitForReady()
+        }
+        return result
+    }
+
+    func fill(selector: String, value: String) async throws -> (Bool, String) {
+        let json = try await evaluate(BrowserScript.fillSelector(selector, value: value))
+        return BrowserActionResult.parse(json)
     }
 
     func fill(field: String, value: String) async throws -> (Bool, String) {

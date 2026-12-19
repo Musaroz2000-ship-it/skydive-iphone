@@ -45,7 +45,11 @@ public struct SecurityPolicy: Sendable {
         case .writeFile:
             return .low
         case .browserClick:
-            return containsKeyword(action.parameter(ActionParameters.text) ?? "", in: Self.destructiveKeywords) ? .high : .low
+            let label = action.parameter(ActionParameters.text)
+                ?? action.parameter(ActionParameters.selector)
+                ?? action.parameter(ActionParameters.elementID)
+                ?? ""
+            return containsKeyword(label, in: Self.destructiveKeywords) ? .high : .low
         case .browserFill:
             return .low
         case .openURL:
@@ -61,34 +65,34 @@ public struct SecurityPolicy: Sendable {
 
     public func evaluate(_ action: ActionRequest, goal: String = "") -> PolicyDecision {
         if let validation = action.validationError() {
-            return .deny("invalid action: \(validation)")
+            return .deny(L10n.t("некорректное действие: \(validation)", "invalid action: \(validation)"))
         }
         switch action.kind {
         case .writeFile:
             if let path = action.parameter(ActionParameters.path) {
                 if path.contains("..") || path.hasPrefix("/") || path.lowercased().contains("keychain") {
-                    return .deny("file path must stay inside the app sandbox: \(path)")
+                    return .deny(L10n.t("путь файла должен оставаться внутри песочницы приложения: \(path)", "file path must stay inside the app sandbox: \(path)"))
                 }
             }
         case .browserFill:
             let field = (action.parameter(ActionParameters.fieldLabel) ?? "").lowercased()
             if Self.sensitiveFieldKeywords.contains(where: { field.contains($0) }) {
-                return .deny("refusing to type into a password or payment field")
+                return .deny(L10n.t("не ввожу текст в поле пароля или платежа", "refusing to type into a password or payment field"))
             }
             if containsKeyword(goal, in: Self.destructiveKeywords) {
-                return .requireConfirmation("the task mentions a purchase, deletion, publication or message; confirm before continuing")
+                return .requireConfirmation(L10n.t("в задаче упоминаются покупка, удаление, публикация или отправка — подтвердите продолжение", "the task mentions a purchase, deletion, publication or message; confirm before continuing"))
             }
         case .openApp:
             if let scheme = action.parameter(ActionParameters.scheme), !Self.allowedSchemes.contains(scheme.lowercased()) {
-                return .deny("scheme “\(scheme)” is not in the allow-list")
+                return .deny(L10n.t("схема «\(scheme)» не разрешена", "scheme “\(scheme)” is not in the allow-list"))
             }
         case .externalLaunchApp, .externalTap, .externalType, .externalSwipe:
             guard allowExternalNode else {
-                return .deny("the external Mac node is disabled in Settings")
+                return .deny(L10n.t("внешний Mac-узел отключён в настройках", "the external Mac node is disabled in Settings"))
             }
         case .browserClick, .openURL:
             if containsKeyword(goal, in: Self.destructiveKeywords) {
-                return .requireConfirmation("the task mentions a purchase, deletion, publication or message; confirm before continuing")
+                return .requireConfirmation(L10n.t("в задаче упоминаются покупка, удаление, публикация или отправка — подтвердите продолжение", "the task mentions a purchase, deletion, publication or message; confirm before continuing"))
             }
         default:
             break
@@ -96,10 +100,10 @@ public struct SecurityPolicy: Sendable {
 
         let risk = risk(of: action)
         if action.requiresConfirmation || risk == .high {
-            return .requireConfirmation("\(action.kind.displayName) can change things outside the app")
+            return .requireConfirmation(L10n.t("«\(action.kind.displayName)» может изменить данные вне приложения", "\(action.kind.displayName) can change things outside the app"))
         }
         if risk == .medium && !autoApproveLowRisk {
-            return .requireConfirmation("\(action.kind.displayName) needs your approval")
+            return .requireConfirmation(L10n.t("«\(action.kind.displayName)» требует вашего подтверждения", "\(action.kind.displayName) needs your approval"))
         }
         if risk == .medium {
             return .requireConfirmation("\(action.kind.displayName): \(action.summary)")

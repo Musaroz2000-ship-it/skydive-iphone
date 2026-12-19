@@ -12,7 +12,7 @@ struct AutomationView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Background runs", isOn: Binding(
+                Toggle(L10n.t("Фоновые запуски", "Background runs"), isOn: Binding(
                     get: { environment.settings.backgroundAutomationEnabled },
                     set: { enabled in
                         environment.saveSettings { $0.backgroundAutomationEnabled = enabled }
@@ -23,16 +23,16 @@ struct AutomationView: View {
                         }
                     }
                 ))
-                Text("iOS runs background refresh when it decides to — usually minutes to hours later, and never while Low Power Mode blocks it. The queue below is processed one goal at a time, without UI, and risky actions are blocked instead of confirmed.")
+                Text(L10n.t("iOS запускает фоновое обновление по своему решению — обычно через минуты или часы, и никогда при включённом режиме энергосбережения. Очередь ниже обрабатывается по одной задаче, без интерфейса, а рискованные действия блокируются, а не подтверждаются.", "iOS runs background refresh when it decides to — usually minutes to hours later, and never while Low Power Mode blocks it. The queue below is processed one goal at a time, without UI, and risky actions are blocked instead of confirmed."))
                     .font(.caption)
                     .foregroundStyle(Palette.textSecondary)
             } header: {
-                Text("Scheduled work")
+                Text(L10n.t("Запланированная работа", "Scheduled work"))
             }
 
             Section {
                 HStack(spacing: 8) {
-                    TextField("Queue a goal for later", text: $newGoal, axis: .vertical)
+                    TextField(L10n.t("Добавить задачу в очередь", "Queue a goal for later"), text: $newGoal, axis: .vertical)
                         .lineLimit(1...3)
                     Button {
                         environment.enqueueGoal(newGoal)
@@ -65,7 +65,7 @@ struct AutomationView: View {
                 } label: {
                     HStack {
                         if runningGoal != nil { ProgressView().padding(.trailing, 4) }
-                        Text(runningGoal == nil ? "Run queued goal now" : "Running…")
+                        Text(runningGoal == nil ? L10n.t("Выполнить задачу из очереди", "Run queued goal now") : L10n.t("Выполняю…", "Running…"))
                     }
                 }
                 .disabled(environment.queuedGoals.isEmpty || runningGoal != nil)
@@ -76,21 +76,21 @@ struct AutomationView: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             } header: {
-                Text("Queue")
+                Text(L10n.t("Очередь", "Queue"))
             }
 
             Section {
-                Text("Shortcuts can chain app actions and system actions. Skydive can run one by name, and you can put “Run Skydive task” inside a shortcut so Siri or an automation starts the agent.")
+                Text(L10n.t("Ярлыки объединяют действия приложений и системы. Skydive умеет запускать ярлык по имени, а внутрь ярлыка можно добавить «Запустить задачу Skydive», чтобы Siri или автоматизация запускали агента.", "Shortcuts can chain app actions and system actions. Skydive can run one by name, and you can put “Run Skydive task” inside a shortcut so Siri or an automation starts the agent."))
                     .font(.caption)
                     .foregroundStyle(Palette.textSecondary)
-                Button("Open Shortcuts") {
+                Button(L10n.t("Открыть «Команды»", "Open Shortcuts")) {
                     if let url = URL(string: "shortcuts://"), UIApplication.shared.canOpenURL(url) {
                         UIApplication.shared.open(url)
                     }
                 }
                 .buttonStyle(SecondaryButtonStyle())
             } header: {
-                Text("Shortcuts")
+                Text(L10n.t("Ярлыки", "Shortcuts"))
             }
 
             Section {
@@ -103,7 +103,7 @@ struct AutomationView: View {
                 .autocorrectionDisabled()
 
                 HStack {
-                    Button("Check node") {
+                    Button(L10n.t("Проверить узел", "Check node")) {
                         Task { await environment.checkExternalNode() }
                     }
                     .buttonStyle(SecondaryButtonStyle())
@@ -114,23 +114,28 @@ struct AutomationView: View {
                         .multilineTextAlignment(.trailing)
                 }
 
-                Text("""
+                Text(L10n.t("""
+                1. Подключите iPhone к Mac кабелем.
+                2. Установите idb: brew tap facebook/fb && brew install idb-companion && pip3 install fb-idb
+                3. Запустите: python3 mac-node/skydive_node.py --port 8100
+                4. Укажите LAN-адрес Mac здесь и включите узел в настройках агента.
+                """, """
                 1. Connect the iPhone to a Mac with a cable.
                 2. Install idb: brew tap facebook/fb && brew install idb-companion && pip3 install fb-idb
                 3. Run: python3 mac-node/skydive_node.py --port 8100
                 4. Put the Mac's LAN address here and enable the node in Agent Settings.
-                """)
+                """))
                 .font(.caption.monospaced())
                 .foregroundStyle(Palette.textSecondary)
             } header: {
-                Text("Mac execution node")
+                Text(L10n.t("Mac-узел выполнения", "Mac execution node"))
             } footer: {
-                Text("The node is the only supported way to tap inside other apps. It receives explicit coordinates from the agent, and the app asks you before every tap.")
+                Text(L10n.t("Узел — единственный поддерживаемый способ нажимать внутри других приложений. Он получает точные координаты от агента, а приложение спрашивает вас перед каждым нажатием.", "The node is the only supported way to tap inside other apps. It receives explicit coordinates from the agent, and the app asks you before every tap."))
             }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("Automation")
+        .navigationTitle(L10n.t("Автоматизация", "Automation"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

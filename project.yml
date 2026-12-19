@@ -38,13 +38,14 @@ targets:
       path: Sources/SkydiveApp/Info.plist
       properties:
         CFBundleDisplayName: Skydive
+        CFBundleDevelopmentRegion: ru
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSMicrophoneUsageDescription: Skydive listens to your spoken commands.
-        NSSpeechRecognitionUsageDescription: Skydive turns your speech into agent instructions.
+        NSMicrophoneUsageDescription: Skydive слушает ваши голосовые команды.
+        NSSpeechRecognitionUsageDescription: Skydive превращает вашу речь в инструкции для агента.
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - fetch

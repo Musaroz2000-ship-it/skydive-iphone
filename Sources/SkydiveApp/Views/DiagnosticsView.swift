@@ -7,22 +7,57 @@ struct DiagnosticsView: View {
 
     @State private var entries: [DiagnosticsLog.Entry] = []
     @State private var copied = false
+    @State private var timings: [LLMTiming] = []
 
     var body: some View {
         List {
-            Section("Runtime") {
-                infoRow("Model", environment.settings.model)
-                infoRow("Provider", environment.settings.provider.displayName)
-                infoRow("Base URL", environment.settings.baseURL)
-                infoRow("API key", environment.hasAPIKey ? "stored in Keychain" : "missing")
-                infoRow("App Group", BroadcastFrameStore.appGroup() != nil ? "available" : "missing (screen capture disabled)")
-                infoRow("Screen", environment.screen.statusDescription)
-                infoRow("Mac node", environment.externalNodeStatus)
-                infoRow("Background runs", environment.settings.backgroundAutomationEnabled ? "enabled" : "disabled")
-                infoRow("Version", appVersion)
+            Section(L10n.t("Работа", "Runtime")) {
+                infoRow(L10n.t("Модель", "Model"), environment.settings.model)
+                infoRow(L10n.t("Провайдер", "Provider"), environment.settings.provider.displayName)
+                infoRow(L10n.t("Базовый URL", "Base URL"), environment.settings.baseURL)
+                infoRow(L10n.t("API-ключ", "API key"), environment.hasAPIKey ? L10n.t("в Keychain", "stored in Keychain") : L10n.t("отсутствует", "missing"))
+                infoRow(L10n.t("App Group", "App Group"), BroadcastFrameStore.appGroup() != nil ? L10n.t("доступна", "available") : L10n.t("нет (запись экрана отключена)", "missing (screen capture disabled)"))
+                infoRow(L10n.t("Экран", "Screen"), environment.screen.statusDescription)
+                infoRow(L10n.t("Mac-узел", "Mac node"), environment.externalNodeStatus)
+                infoRow(L10n.t("Фоновые задачи", "Background runs"), environment.settings.backgroundAutomationEnabled ? L10n.t("включены", "enabled") : L10n.t("выключены", "disabled"))
+                infoRow(L10n.t("Версия", "Version"), appVersion)
             }
 
-            Section("Capabilities") {
+            Section {
+                if let average = environment.timings.averageFirstTokenMilliseconds() {
+                    infoRow(L10n.t("Средний первый токен", "Average first token"), "\(average) " + L10n.t("мс", "ms"))
+                }
+                if let last = environment.coordinator.lastFirstTokenMilliseconds {
+                    infoRow(L10n.t("Последний первый токен", "Last first token"), "\(last) " + L10n.t("мс", "ms"))
+                }
+                if timings.isEmpty {
+                    Text(L10n.t("Замеров пока нет — отправьте сообщение.", "No measurements yet — send a message."))
+                        .font(.caption)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                ForEach(Array(timings.enumerated()), id: \.offset) { _, timing in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(timing.stage)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Palette.accent)
+                        Text(timing.diagnosticLine)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(L10n.t("Скорость модели", "Model speed"))
+                    Spacer()
+                    Button(L10n.t("Сбросить", "Reset")) {
+                        environment.timings.reset()
+                        timings = []
+                    }
+                    .font(.caption)
+                }
+            }
+
+            Section(L10n.t("Возможности", "Capabilities")) {
                 ForEach(environment.capabilities) { capability in
                     HStack {
                         Text(capability.displayName)
@@ -37,7 +72,7 @@ struct DiagnosticsView: View {
 
             Section {
                 if entries.isEmpty {
-                    Text("No log entries yet.")
+                    Text(L10n.t("Записей в журнале пока нет.", "No log entries yet."))
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -58,14 +93,14 @@ struct DiagnosticsView: View {
                 }
             } header: {
                 HStack {
-                    Text("Log")
+                    Text(L10n.t("Журнал", "Log"))
                     Spacer()
-                    Button(copied ? "Copied" : "Copy") {
+                    Button(copied ? L10n.t("Скопировано", "Copied") : L10n.t("Копировать", "Copy")) {
                         UIPasteboard.general.string = renderLog()
                         copied = true
                     }
                     .font(.caption)
-                    Button("Clear") {
+                    Button(L10n.t("Очистить", "Clear")) {
                         Task {
                             await environment.diagnostics.clear()
                             entries = []
@@ -78,7 +113,7 @@ struct DiagnosticsView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("Diagnostics")
+        .navigationTitle(L10n.t("Диагностика", "Diagnostics"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
         .refreshable { await reload() }
@@ -86,6 +121,7 @@ struct DiagnosticsView: View {
 
     private func reload() async {
         entries = await environment.diagnostics.recent(limit: 200)
+        timings = Array(environment.timings.recent.reversed())
         environment.refreshCapabilities()
     }
 

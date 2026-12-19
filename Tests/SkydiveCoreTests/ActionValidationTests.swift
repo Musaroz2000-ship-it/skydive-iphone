@@ -32,7 +32,7 @@ final class ActionValidationTests: XCTestCase {
 
     func testSummaryIsHumanReadable() {
         let action = ActionRequest(kind: .browserSearch, parameters: ["query": "swift concurrency"])
-        XCTAssertEqual(action.summary, "Search “swift concurrency”")
+        XCTAssertEqual(action.summary, L10n.t("Поиск «swift concurrency»", "Search “swift concurrency”"))
     }
 
     func testURLValidator() {

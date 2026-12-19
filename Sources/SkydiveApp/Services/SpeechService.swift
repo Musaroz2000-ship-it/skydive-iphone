@@ -19,7 +19,11 @@ final class SpeechService: ObservableObject {
     private var onFinal: ((String) -> Void)?
 
     private var recognizer: SFSpeechRecognizer? {
-        SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        // The app language wins so a Russian user is not forced into English recognition.
+        let preferred = Locale(identifier: L10n.language.localeIdentifier)
+        return SFSpeechRecognizer(locale: preferred)
+            ?? SFSpeechRecognizer(locale: Locale.current)
+            ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     }
 
     var isAvailable: Bool { recognizer?.isAvailable ?? false }
@@ -58,7 +62,7 @@ final class SpeechService: ObservableObject {
                 await refreshAuthorizationStatus()
             }
             guard speechAuthorized, microphoneAuthorized else {
-                lastError = "Microphone or speech recognition permission is missing."
+                lastError = L10n.t("Нет разрешения на микрофон или распознавание речи.", "Microphone or speech recognition permission is missing.")
                 return
             }
             begin(onPartial: onPartial)
@@ -107,7 +111,7 @@ final class SpeechService: ObservableObject {
                 }
             }
         } catch {
-            lastError = "Could not start recording: \(error.localizedDescription)"
+            lastError = L10n.t("Не удалось начать запись: \(error.localizedDescription)", "Could not start recording: \(error.localizedDescription)")
             isListening = false
             teardown()
         }
@@ -141,7 +145,10 @@ final class SpeechService: ObservableObject {
         guard !trimmed.isEmpty else { return }
         let utterance = AVSpeechUtterance(string: String(trimmed.prefix(1200)))
         utterance.rate = Float(min(max(rate, 0.3), 0.6))
-        utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.identifier)
+        let language = L10n.language.localeIdentifier
+        utterance.voice = AVSpeechSynthesisVoice(language: language)
+            ?? AVSpeechSynthesisVoice(language: String(language.prefix(2)))
+            ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
         synthesizer.speak(utterance)
     }
 

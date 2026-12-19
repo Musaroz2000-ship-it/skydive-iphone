@@ -12,8 +12,15 @@ struct ChatView: View {
     @FocusState private var inputFocused: Bool
 
     enum Mode: String, CaseIterable {
-        case agent = "Agent"
-        case ask = "Ask"
+        case agent
+        case ask
+
+        var title: String {
+            switch self {
+            case .agent: return L10n.t("Агент", "Agent")
+            case .ask: return L10n.t("Вопрос", "Ask")
+            }
+        }
     }
 
     var body: some View {
@@ -87,7 +94,7 @@ struct ChatView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "stop.fill").font(.system(size: 10, weight: .bold))
-                        Text("STOP").font(.system(size: 11, weight: .heavy, design: .rounded))
+                        Text(L10n.t("СТОП", "STOP")).font(.system(size: 11, weight: .heavy, design: .rounded))
                     }
                     .foregroundStyle(Palette.danger)
                     .padding(.horizontal, 10)
@@ -155,9 +162,9 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 10) {
-            Picker("Mode", selection: $mode) {
+            Picker(L10n.t("Режим", "Mode"), selection: $mode) {
                 ForEach(Mode.allCases, id: \.self) { value in
-                    Text(value.rawValue).tag(value)
+                    Text(value.title).tag(value)
                 }
             }
             .pickerStyle(.segmented)
@@ -166,7 +173,7 @@ struct ChatView: View {
             if environment.speech.isListening {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform").foregroundStyle(Palette.accent)
-                    Text(environment.speech.transcript.isEmpty ? "Listening…" : environment.speech.transcript)
+                    Text(environment.speech.transcript.isEmpty ? L10n.t("Слушаю…", "Listening…") : environment.speech.transcript)
                         .font(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(2)
@@ -181,7 +188,7 @@ struct ChatView: View {
                 }
 
                 HStack(alignment: .bottom, spacing: 6) {
-                    TextField(mode == .agent ? "Tell Skydive what to do…" : "Ask about what's on screen…", text: $input, axis: .vertical)
+                    TextField(mode == .agent ? L10n.t("Скажите Skydive, что сделать…", "Tell Skydive what to do…") : L10n.t("Спросите о том, что на экране…", "Ask about what's on screen…"), text: $input, axis: .vertical)
                         .lineLimit(1...4)
                         .focused($inputFocused)
                         .submitLabel(.send)
@@ -252,22 +259,24 @@ struct ChatView: View {
 struct IntroCard: View {
     var onSuggestion: (String) -> Void
 
-    private let suggestions = [
-        "Compare iPhone 15 Pro Max and Pixel 9 battery life and save a summary",
-        "Find three free SwiftUI tutorials and save the links to a file",
-        "Check my screen and tell me what this page is about"
-    ]
+    private var suggestions: [String] {
+        [
+            L10n.t("Сравни время работы iPhone 15 Pro Max и Pixel 9 и сохрани итог", "Compare iPhone 15 Pro Max and Pixel 9 battery life and save a summary"),
+            L10n.t("Найди три бесплатных урока по SwiftUI и сохрани ссылки в файл", "Find three free SwiftUI tutorials and save the links to a file"),
+            L10n.t("Посмотри на мой экран и скажи, о чём эта страница", "Check my screen and tell me what this page is about")
+        ]
+    }
 
     var body: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles").foregroundStyle(Palette.accent)
-                    Text("Autonomous mode")
+                    Text(L10n.t("Автономный режим", "Autonomous mode"))
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Palette.textPrimary)
                 }
-                Text("Skydive plans, observes, acts and verifies. Web work runs in the in-app browser, where the agent can read the DOM and click. Tapping inside other apps needs the optional Mac node — iOS has no public API for it.")
+                Text(L10n.t("Skydive планирует, смотрит на экран, действует и проверяет результат. Веб-задачи выполняются во встроенном браузере, где агент читает DOM и нажимает элементы. Нажатия внутри других приложений требуют дополнительного Mac-узла: публичного API для этого в iOS нет.", "Skydive plans, observes, acts and verifies. Web work runs in the in-app browser, where the agent can read the DOM and click. Tapping inside other apps needs the optional Mac node — iOS has no public API for it."))
                     .font(.footnote)
                     .foregroundStyle(Palette.textSecondary)
                 ForEach(suggestions, id: \.self) { suggestion in
@@ -373,13 +382,13 @@ struct StepTimeline: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Plan")
+                    Text(L10n.t("План", "Plan"))
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .textCase(.uppercase)
                         .tracking(0.8)
                         .foregroundStyle(Palette.textSecondary)
                     Spacer()
-                    Pill(text: "\(steps.filter { $0.status == .succeeded }.count)/\(steps.count) done", color: Palette.success)
+                    Pill(text: L10n.t("\(steps.filter { $0.status == .succeeded }.count) из \(steps.count) готово", "\(steps.filter { $0.status == .succeeded }.count)/\(steps.count) done"), color: Palette.success)
                 }
                 ForEach(steps) { step in
                     HStack(alignment: .top, spacing: 10) {
@@ -447,14 +456,14 @@ struct ObservationCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Image(systemName: "eye").foregroundStyle(Palette.accentSecondary)
-                    Text("What the agent sees")
+                    Text(L10n.t("Что видит агент", "What the agent sees"))
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(Palette.textSecondary)
                     Spacer()
                     Pill(text: observation.source.rawValue, color: Palette.accentSecondary)
                 }
 
-                Text(observation.summary.isEmpty ? "No readable content." : observation.summary)
+                Text(observation.summary.isEmpty ? L10n.t("Нет читаемого содержимого.", "No readable content.") : observation.summary)
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(expanded ? nil : 3)
@@ -490,7 +499,7 @@ struct ObservationCard: View {
                     }
                 }
 
-                Button(expanded ? "Show less" : "Show details") {
+                Button(expanded ? L10n.t("Свернуть", "Show less") : L10n.t("Подробнее", "Show details")) {
                     withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
                 }
                 .font(.system(size: 12, weight: .semibold))
@@ -549,11 +558,11 @@ struct ConfirmationCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(Palette.warning)
-                Text("Confirm action")
+                Text(L10n.t("Подтвердите действие", "Confirm action"))
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
-                Pill(text: "needs you", color: Palette.warning)
+                Pill(text: L10n.t("нужно решение", "needs you"), color: Palette.warning)
             }
             Text(request.title)
                 .font(.system(size: 14, weight: .medium))
@@ -563,9 +572,9 @@ struct ConfirmationCard: View {
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button("Decline", action: onDecline)
+                Button(L10n.t("Отклонить", "Decline"), action: onDecline)
                     .buttonStyle(SecondaryButtonStyle())
-                Button("Approve", action: onApprove)
+                Button(L10n.t("Подтвердить", "Approve"), action: onApprove)
                     .buttonStyle(PrimaryButtonStyle())
                 Spacer()
             }
@@ -593,7 +602,7 @@ struct UserQuestionCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "questionmark.bubble.fill").foregroundStyle(Palette.accent)
-                Text("The agent needs an answer")
+                Text(L10n.t("Агенту нужен ответ", "The agent needs an answer"))
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
@@ -601,15 +610,15 @@ struct UserQuestionCard: View {
             Text(question)
                 .font(.footnote)
                 .foregroundStyle(Palette.textSecondary)
-            TextField("Your answer", text: $answer, axis: .vertical)
+            TextField(L10n.t("Ваш ответ", "Your answer"), text: $answer, axis: .vertical)
                 .lineLimit(1...3)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Palette.surface))
                 .foregroundStyle(Palette.textPrimary)
             HStack(spacing: 10) {
-                Button("Skip", action: onSkip)
+                Button(L10n.t("Пропустить", "Skip"), action: onSkip)
                     .buttonStyle(SecondaryButtonStyle())
-                Button("Send", action: onSubmit)
+                Button(L10n.t("Отправить", "Send"), action: onSubmit)
                     .buttonStyle(PrimaryButtonStyle())
                 Spacer()
             }

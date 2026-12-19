@@ -42,17 +42,17 @@ public struct DeviceCapabilitySnapshot: Sendable {
     }
 
     public static let inAppOnly = DeviceCapabilitySnapshot(
-        screenCapture: .unavailable("Start the Skydive broadcast to share this screen"),
+        screenCapture: .unavailable(L10n.t("Запустите трансляцию Skydive, чтобы передавать экран", "Start the Skydive broadcast to share this screen")),
         ocr: .available,
-        speechInput: .needsPermission("Allow microphone and speech recognition"),
+        speechInput: .needsPermission(L10n.t("Разрешите микрофон и распознавание речи", "Allow microphone and speech recognition")),
         speechOutput: .available,
         deepLinks: .available,
         shortcuts: .available,
         appIntents: .available,
         fileSystem: .available,
         clipboard: .available,
-        externalNode: .unavailable("No Mac node configured"),
-        backgroundAutomation: .unavailable("Enable background refresh in Automation")
+        externalNode: .unavailable(L10n.t("Mac-узел не настроен", "No Mac node configured")),
+        backgroundAutomation: .unavailable(L10n.t("Включите фоновые задачи на экране «Автоматизация»", "Enable background refresh in Automation"))
     )
 }
 
@@ -65,85 +65,85 @@ public struct CapabilityRegistry: Sendable {
                 id: .inAppBrowser,
                 availability: .available,
                 actions: [.browserOpen, .browserSearch, .browserExtract, .browserClick, .browserFill, .browserScroll, .browserBack],
-                limitation: "Controls a WKWebView owned by the app. Full DOM automation; no access to Safari tabs."
+                limitation: L10n.t("Управляет WKWebView внутри приложения: полная автоматизация DOM, но без доступа к вкладкам Safari.", "Controls a WKWebView owned by the app. Full DOM automation; no access to Safari tabs.")
             ),
             CapabilityDescriptor(
                 id: .webSearch,
                 availability: .available,
                 actions: [.browserSearch],
-                limitation: "Uses the selected search engine's HTML page inside the in-app browser."
+                limitation: L10n.t("Открывает страницу выбранной поисковой системы во встроенном браузере.", "Uses the selected search engine's HTML page inside the in-app browser.")
             ),
             CapabilityDescriptor(
                 id: .deepLinks,
                 availability: snapshot.deepLinks,
                 actions: [.openURL, .openApp],
-                limitation: "Opens another app through its URL scheme. iOS gives no way to read or tap inside it."
+                limitation: L10n.t("Открывает другое приложение по URL-схеме. iOS не даёт читать или нажимать элементы внутри него.", "Opens another app through its URL scheme. iOS gives no way to read or tap inside it.")
             ),
             CapabilityDescriptor(
                 id: .shortcuts,
                 availability: snapshot.shortcuts,
                 actions: [.runShortcut],
-                limitation: "Runs shortcuts you created. Shortcuts cannot tap arbitrary UI inside other apps."
+                limitation: L10n.t("Запускает созданные вами ярлыки. Ярлыки не могут нажимать произвольные элементы в других приложениях.", "Runs shortcuts you created. Shortcuts cannot tap arbitrary UI inside other apps.")
             ),
             CapabilityDescriptor(
                 id: .appIntents,
                 availability: snapshot.appIntents,
                 actions: [.finish],
-                limitation: "Skydive exposes its own intents to Siri/Shortcuts; it cannot call other apps' intents."
+                limitation: L10n.t("Skydive отдаёт свои интенты Siri и Shortcuts, но не может вызывать интенты других приложений.", "Skydive exposes its own intents to Siri/Shortcuts; it cannot call other apps' intents.")
             ),
             CapabilityDescriptor(
                 id: .screenCapture,
                 availability: snapshot.screenCapture,
                 actions: [.observe],
-                limitation: "ReplayKit broadcast of the whole screen. Frames are readable; touches are not injectable."
+                limitation: L10n.t("Трансляция всего экрана через ReplayKit. Кадры читаются, но нажатия внедрить нельзя.", "ReplayKit broadcast of the whole screen. Frames are readable; touches are not injectable.")
             ),
             CapabilityDescriptor(
                 id: .ocr,
                 availability: snapshot.ocr,
                 actions: [.observe],
-                limitation: "Apple Vision text recognition. Buttons are inferred from text geometry."
+                limitation: L10n.t("Распознавание текста Apple Vision. Кнопки выводятся из геометрии текста.", "Apple Vision text recognition. Buttons are inferred from text geometry.")
             ),
             CapabilityDescriptor(
                 id: .speechInput,
                 availability: snapshot.speechInput,
                 actions: [],
-                limitation: "On-device or server speech recognition depending on availability; requires user permission."
+                limitation: L10n.t("Распознавание речи на устройстве или на сервере, в зависимости от доступности; нужно разрешение.", "On-device or server speech recognition depending on availability; requires user permission.")
             ),
             CapabilityDescriptor(
                 id: .speechOutput,
                 availability: snapshot.speechOutput,
                 actions: [.speak],
-                limitation: "AVSpeechSynthesizer output."
+                limitation: L10n.t("Озвучивание через AVSpeechSynthesizer.", "AVSpeechSynthesizer output.")
             ),
             CapabilityDescriptor(
                 id: .fileSystem,
                 availability: snapshot.fileSystem,
                 actions: [.writeFile],
-                limitation: "Writes only inside the app's Documents directory."
+                limitation: L10n.t("Пишет только внутри папки Documents приложения.", "Writes only inside the app's Documents directory.")
             ),
             CapabilityDescriptor(
                 id: .clipboard,
                 availability: snapshot.clipboard,
                 actions: [.copyToClipboard],
-                limitation: "UIPasteboard; other apps may show a paste notice."
+                limitation: L10n.t("UIPasteboard; другие приложения могут показать уведомление о вставке.", "UIPasteboard; other apps may show a paste notice.")
             ),
             CapabilityDescriptor(
                 id: .externalNode,
                 availability: snapshot.externalNode,
                 actions: [.externalLaunchApp, .externalTap, .externalType, .externalSwipe],
-                limitation: "Needs a Mac running the Skydive node bridge with the iPhone connected. This is the only route to real taps in other apps."
+                limitation: L10n.t("Нужен Mac с запущенным мостом Skydive и подключённым iPhone. Это единственный путь к реальным нажатиям в других приложениях.", "Needs a Mac running the Skydive node bridge with the iPhone connected. This is the only route to real taps in other apps.")
             ),
             CapabilityDescriptor(
                 id: .backgroundAutomation,
                 availability: snapshot.backgroundAutomation,
                 actions: [],
-                limitation: "BGTaskScheduler runs when iOS decides; not guaranteed at a fixed time."
+                limitation: L10n.t("BGTaskScheduler запускается по решению iOS; фиксированное время не гарантируется.", "BGTaskScheduler runs when iOS decides; not guaranteed at a fixed time.")
             ),
             CapabilityDescriptor(
                 id: .systemAutomation,
-                availability: .unavailable("iOS does not expose a public API for third-party apps to tap other apps"),
+                availability: .unavailable(L10n.t("iOS не даёт публичного API, чтобы стороннее приложение нажимало элементы в других приложениях", "iOS does not expose a public API for third-party apps to tap other apps")),
                 actions: [],
-                limitation: "Voice Control, Switch Control and AssistiveTouch are user-driven accessibility features with no automation API."
+                limitation: L10n.t("Voice Control, Switch Control и AssistiveTouch — пользовательские функции доступности без API автоматизации.", "Voice Control, Switch Control and AssistiveTouch are user-driven accessibility features with no automation API.")
             )
         ]
     }

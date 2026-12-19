@@ -316,7 +316,7 @@ final class TaskEngineTests: XCTestCase {
         let outcome = await engine.run(task: AgentTask(goal: "Too much"))
 
         XCTAssertEqual(outcome.status, .failed)
-        XCTAssertTrue(outcome.summary.contains("Stopped after 1"))
+        XCTAssertTrue(outcome.summary.contains("Остановлено после 1") || outcome.summary.contains("Stopped after 1"))
     }
 
     func testFinalAnswerFallsBackWhenModelFails() async {
@@ -332,7 +332,7 @@ final class TaskEngineTests: XCTestCase {
         let outcome = await engine.run(task: AgentTask(goal: "Extract"))
 
         XCTAssertEqual(outcome.status, .completed)
-        XCTAssertTrue(outcome.summary.contains("Completed 1 of 1"))
+        XCTAssertTrue(outcome.summary.contains("Выполнено 1 из 1") || outcome.summary.contains("Completed 1 of 1"))
     }
 
     func testFileWriteBecomesDeliverable() async {

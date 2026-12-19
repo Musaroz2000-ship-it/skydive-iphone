@@ -12,7 +12,7 @@ public enum VerificationFallback {
         after: Observation
     ) -> VerificationVerdict {
         guard result.status == .succeeded else {
-            return VerificationVerdict(success: false, reason: result.errorMessage ?? "action failed")
+            return VerificationVerdict(success: false, reason: result.errorMessage ?? L10n.t("действие не удалось", "action failed"))
         }
         let beforeLabels = Set(before.elements.map(\.label))
         let afterLabels = Set(after.elements.map(\.label))
@@ -22,12 +22,12 @@ public enum VerificationFallback {
         let hasOutput = !result.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if changed || hasOutput {
             var evidence: [String] = []
-            if !appeared.isEmpty { evidence.append("new on screen: \(appeared.prefix(3).joined(separator: ", "))") }
-            if !disappeared.isEmpty { evidence.append("gone: \(disappeared.prefix(3).joined(separator: ", "))") }
-            if hasOutput { evidence.append("output: \(TextSanitizer.truncate(result.output, limit: 160))") }
+            if !appeared.isEmpty { evidence.append(L10n.t("появилось: ", "new on screen: ") + appeared.prefix(3).joined(separator: ", ")) }
+            if !disappeared.isEmpty { evidence.append(L10n.t("исчезло: ", "gone: ") + disappeared.prefix(3).joined(separator: ", ")) }
+            if hasOutput { evidence.append(L10n.t("вывод: ", "output: ") + TextSanitizer.truncate(result.output, limit: 160)) }
             return VerificationVerdict(success: true, reason: evidence.joined(separator: "; "))
         }
-        return VerificationVerdict(success: false, reason: "nothing changed on screen and the action returned no output")
+        return VerificationVerdict(success: false, reason: L10n.t("на экране ничего не изменилось, и действие не вернуло вывода", "nothing changed on screen and the action returned no output"))
     }
 }
 
@@ -99,17 +99,17 @@ public actor TaskEngine {
             emit(.planUpdated(completed + plan))
         } catch {
             logger.log(.error, "planning failed: \(error.localizedDescription)")
-            return finalize(.failed, "Could not create a plan: \(error.localizedDescription)", steps: [], deliverables: [], error: error.localizedDescription)
+            return finalize(.failed, L10n.t("Не удалось составить план: \(error.localizedDescription)", "Could not create a plan: \(error.localizedDescription)"), steps: [], deliverables: [], error: error.localizedDescription)
         }
 
         while !plan.isEmpty {
             if stopped || Task.isCancelled {
-                return finalize(.cancelled, "Stopped by you.", steps: completed + plan, deliverables: deliverables)
+                return finalize(.cancelled, L10n.t("Остановлено вами.", "Stopped by you."), steps: completed + plan, deliverables: deliverables)
             }
             if executedSteps >= config.maxSteps {
                 return finalize(
                     .failed,
-                    "Stopped after \(config.maxSteps) actions without finishing. The task may need to be split into smaller goals.",
+                    L10n.t("Остановлено после \(config.maxSteps) действий без завершения. Возможно, задачу стоит разбить на несколько поменьше.", "Stopped after \(config.maxSteps) actions without finishing. The task may need to be split into smaller goals."),
                     steps: completed + plan,
                     deliverables: deliverables
                 )
@@ -137,7 +137,7 @@ public actor TaskEngine {
             do {
                 decision = try await planner.decide(step: step, observation: before, history: records, allowedActions: allowed)
             } catch {
-                let failure = "The model could not choose an action: \(error.localizedDescription)"
+                let failure = L10n.t("Модель не смогла выбрать действие: \(error.localizedDescription)", "The model could not choose an action: \(error.localizedDescription)")
                 step.status = .failed
                 step.resultSummary = failure
                 plan[0] = step
@@ -155,12 +155,12 @@ public actor TaskEngine {
                 completed.append(step)
                 plan.removeFirst()
                 emit(.stepUpdated(step))
-                let answer = decision.answer ?? "Task complete."
+                let answer = decision.answer ?? L10n.t("Задача выполнена.", "Task complete.")
                 return finalize(.completed, answer, steps: completed, deliverables: deliverables)
             }
 
-            guard let action = decision.action else {
-                let failure = "The model returned no action for this step."
+            guard let rawAction = decision.action else {
+                let failure = L10n.t("Модель не вернула действие для этого шага.", "The model returned no action for this step.")
                 step.status = .failed
                 step.resultSummary = failure
                 plan[0] = step
@@ -171,9 +171,10 @@ public actor TaskEngine {
                 return finalize(.failed, failure, steps: completed + plan, deliverables: deliverables, error: failure)
             }
 
+            let action = ActionNormalizer.normalize(rawAction, elements: before.elements)
             switch policy.evaluate(action, goal: task.goal) {
             case .deny(let reason):
-                let message = "Blocked by the security policy: \(reason)"
+                let message = L10n.t("Заблокировано политикой безопасности: \(reason)", "Blocked by the security policy: \(reason)")
                 logger.log(.warning, message)
                 step.status = .failed
                 step.resultSummary = message
@@ -195,17 +196,17 @@ public actor TaskEngine {
                 emit(.confirmationResolved(id: request.id, approved: approved))
                 guard approved else {
                     step.status = .cancelled
-                    step.resultSummary = "Declined by user"
+                    step.resultSummary = L10n.t("Отклонено пользователем", "Declined by user")
                     plan[0] = step
                     emit(.stepUpdated(step))
-                    return finalize(.cancelled, "You declined: \(action.summary)", steps: completed + plan, deliverables: deliverables)
+                    return finalize(.cancelled, L10n.t("Вы отклонили: \(action.summary)", "You declined: \(action.summary)"), steps: completed + plan, deliverables: deliverables)
                 }
             case .allow:
                 break
             }
 
             if stopped || Task.isCancelled {
-                return finalize(.cancelled, "Stopped by you.", steps: completed + plan, deliverables: deliverables)
+                return finalize(.cancelled, L10n.t("Остановлено вами.", "Stopped by you."), steps: completed + plan, deliverables: deliverables)
             }
 
             emit(.phase(.acting))
@@ -229,12 +230,12 @@ public actor TaskEngine {
                 completed.append(step)
                 plan.removeFirst()
                 emit(.stepUpdated(step))
-                let answer = result.output.isEmpty ? (decision.answer ?? "Task complete.") : result.output
+                let answer = result.output.isEmpty ? (decision.answer ?? L10n.t("Задача выполнена.", "Task complete.")) : result.output
                 return finalize(result.succeeded ? .completed : .failed, answer, steps: completed, deliverables: deliverables)
             }
 
             if result.status != .succeeded {
-                let failure = result.errorMessage ?? "The action did not succeed."
+                let failure = result.errorMessage ?? L10n.t("Действие не удалось.", "The action did not succeed.")
                 step.status = .failed
                 step.resultSummary = failure
                 plan[0] = step
@@ -296,7 +297,7 @@ public actor TaskEngine {
                 continue
             }
 
-            let failure = "Step “\(step.title)” could not be verified: \(verdict.reason)"
+            let failure = L10n.t("Шаг «\(step.title)» не подтверждён: \(verdict.reason)", "Step “\(step.title)” could not be verified: \(verdict.reason)")
             step.status = .failed
             step.resultSummary = failure
             plan[0] = step
@@ -373,9 +374,9 @@ public actor TaskEngine {
 
     private func defaultSummary(steps: [PlanStep], deliverables: [String]) -> String {
         let succeeded = steps.filter { $0.status == .succeeded }.count
-        var parts = ["Completed \(succeeded) of \(steps.count) steps."]
+        var parts = [L10n.t("Выполнено \(succeeded) из \(steps.count) шагов.", "Completed \(succeeded) of \(steps.count) steps.")]
         if !deliverables.isEmpty {
-            parts.append("Deliverables: \(deliverables.joined(separator: ", "))")
+            parts.append(L10n.t("Файлы: ", "Deliverables: ") + deliverables.joined(separator: ", "))
         }
         return parts.joined(separator: " ")
     }

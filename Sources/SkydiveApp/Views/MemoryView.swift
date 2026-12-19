@@ -12,7 +12,7 @@ struct MemoryView: View {
         List {
             Section {
                 HStack(spacing: 8) {
-                    TextField("Add a durable fact or preference", text: $newMemory, axis: .vertical)
+                    TextField(L10n.t("Добавить факт или предпочтение", "Add a durable fact or preference"), text: $newMemory, axis: .vertical)
                         .lineLimit(1...3)
                     Button {
                         addMemory()
@@ -24,12 +24,12 @@ struct MemoryView: View {
                     .disabled(newMemory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             } footer: {
-                Text("Memory is stored as JSON in the app's Documents folder, sanitised for keys, cards and emails. Retrieval is lexical and fully on-device.")
+                Text(L10n.t("Память хранится в JSON в папке Documents приложения и очищается от ключей, карт и адресов почты. Поиск лексический и полностью на устройстве.", "Memory is stored as JSON in the app's Documents folder, sanitised for keys, cards and emails. Retrieval is lexical and fully on-device."))
             }
 
-            Section("Stored memories") {
+            Section(L10n.t("Сохранённая память", "Stored memories")) {
                 if records.isEmpty && !isLoading {
-                    Text("Nothing stored yet. Finished tasks add a short summary automatically.")
+                    Text(L10n.t("Пока пусто. Завершённые задачи добавляют краткий итог автоматически.", "Nothing stored yet. Finished tasks add a short summary automatically."))
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -54,7 +54,7 @@ struct MemoryView: View {
             }
 
             Section {
-                Button("Clear all memory") {
+                Button(L10n.t("Очистить всю память", "Clear all memory")) {
                     Task {
                         try? await environment.memory.clear()
                         await reload()
@@ -65,7 +65,7 @@ struct MemoryView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("Memory")
+        .navigationTitle(L10n.t("Память", "Memory"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
         .refreshable { await reload() }

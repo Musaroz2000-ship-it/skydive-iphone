@@ -44,26 +44,26 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .openURL: return "Open link"
-        case .openApp: return "Open app"
-        case .runShortcut: return "Run shortcut"
-        case .browserOpen: return "Open page"
-        case .browserSearch: return "Search web"
-        case .browserExtract: return "Extract page"
-        case .browserClick: return "Click element"
-        case .browserFill: return "Fill field"
-        case .browserScroll: return "Scroll page"
-        case .browserBack: return "Go back"
-        case .speak: return "Speak"
-        case .writeFile: return "Write file"
-        case .copyToClipboard: return "Copy to clipboard"
-        case .askUser: return "Ask user"
-        case .externalLaunchApp: return "Launch app (Mac node)"
-        case .externalTap: return "Tap (Mac node)"
-        case .externalType: return "Type (Mac node)"
-        case .externalSwipe: return "Swipe (Mac node)"
-        case .observe: return "Observe screen"
-        case .finish: return "Finish"
+        case .openURL: return L10n.t("Открыть ссылку", "Open link")
+        case .openApp: return L10n.t("Открыть приложение", "Open app")
+        case .runShortcut: return L10n.t("Запустить ярлык", "Run shortcut")
+        case .browserOpen: return L10n.t("Открыть страницу", "Open page")
+        case .browserSearch: return L10n.t("Поиск в интернете", "Search the web")
+        case .browserExtract: return L10n.t("Прочитать страницу", "Read page")
+        case .browserClick: return L10n.t("Нажать элемент", "Click element")
+        case .browserFill: return L10n.t("Заполнить поле", "Fill a field")
+        case .browserScroll: return L10n.t("Прокрутить страницу", "Scroll page")
+        case .browserBack: return L10n.t("Вернуться назад", "Go back")
+        case .speak: return L10n.t("Произнести вслух", "Speak aloud")
+        case .writeFile: return L10n.t("Записать файл", "Write a file")
+        case .copyToClipboard: return L10n.t("Скопировать в буфер", "Copy to clipboard")
+        case .askUser: return L10n.t("Спросить пользователя", "Ask the user")
+        case .externalLaunchApp: return L10n.t("Запустить приложение на Mac", "Launch an app on the Mac")
+        case .externalTap: return L10n.t("Нажатие на Mac", "Tap on the Mac")
+        case .externalType: return L10n.t("Ввод текста на Mac", "Type on the Mac")
+        case .externalSwipe: return L10n.t("Свайп на Mac", "Swipe on the Mac")
+        case .observe: return L10n.t("Посмотреть экран", "Observe the screen")
+        case .finish: return L10n.t("Завершить", "Finish")
         }
     }
 }
@@ -119,69 +119,108 @@ public struct ActionRequest: Codable, Hashable, Sendable, Identifiable {
     /// Human readable one-liner used in the task timeline and in confirmation prompts.
     public var summary: String {
         switch kind {
-        case .openURL, .browserOpen: return "Open \(parameter(ActionParameters.url) ?? "link")"
-        case .browserSearch: return "Search “\(parameter(ActionParameters.query) ?? "")”"
-        case .openApp: return "Open app \(parameter(ActionParameters.appName) ?? "")"
-        case .runShortcut: return "Run shortcut \(parameter(ActionParameters.shortcutName) ?? "")"
-        case .browserExtract: return "Read page content"
-        case .browserClick: return "Click “\(parameter(ActionParameters.text) ?? parameter(ActionParameters.selector) ?? "")”"
-        case .browserFill: return "Fill “\(parameter(ActionParameters.fieldLabel) ?? "")”"
-        case .browserScroll: return "Scroll \(parameter(ActionParameters.direction) ?? "down")"
-        case .browserBack: return "Go back"
-        case .speak: return "Speak answer"
-        case .writeFile: return "Write \(parameter(ActionParameters.path) ?? "file")"
-        case .copyToClipboard: return "Copy to clipboard"
-        case .askUser: return parameter(ActionParameters.message) ?? "Ask user"
-        case .externalLaunchApp: return "Mac node: launch \(parameter(ActionParameters.bundleID) ?? parameter(ActionParameters.appName) ?? "")"
-        case .externalTap: return "Mac node: tap “\(parameter(ActionParameters.elementLabel) ?? "")”"
-        case .externalType: return "Mac node: type text"
-        case .externalSwipe: return "Mac node: swipe \(parameter(ActionParameters.direction) ?? "up")"
-        case .observe: return "Observe screen"
-        case .finish: return "Finish task"
+        case .openURL, .browserOpen:
+            return L10n.t("Открыть \(parameter(ActionParameters.url) ?? "ссылку")", "Open \(parameter(ActionParameters.url) ?? "link")")
+        case .browserSearch:
+            return L10n.t("Поиск «\(parameter(ActionParameters.query) ?? "")»", "Search for “\(parameter(ActionParameters.query) ?? "")”")
+        case .openApp:
+            return L10n.t("Открыть приложение \(parameter(ActionParameters.appName) ?? "")", "Open app \(parameter(ActionParameters.appName) ?? "")")
+        case .runShortcut:
+            return L10n.t("Запустить ярлык \(parameter(ActionParameters.shortcutName) ?? "")", "Run shortcut \(parameter(ActionParameters.shortcutName) ?? "")")
+        case .browserExtract:
+            return L10n.t("Прочитать содержимое страницы", "Read the page content")
+        case .browserClick:
+            let target = parameter(ActionParameters.text) ?? parameter(ActionParameters.selector) ?? parameter(ActionParameters.elementID) ?? ""
+            return L10n.t("Нажать «\(target)»", "Click “\(target)”")
+        case .browserFill:
+            return L10n.t("Заполнить «\(parameter(ActionParameters.fieldLabel) ?? parameter(ActionParameters.selector) ?? "")»", "Fill “\(parameter(ActionParameters.fieldLabel) ?? parameter(ActionParameters.selector) ?? "")”")
+        case .browserScroll:
+            return L10n.t("Прокрутить \(parameter(ActionParameters.direction) ?? "вниз")", "Scroll \(parameter(ActionParameters.direction) ?? "down")")
+        case .browserBack:
+            return L10n.t("Вернуться на предыдущую страницу", "Go back to the previous page")
+        case .speak:
+            return L10n.t("Произнести ответ", "Speak the answer")
+        case .writeFile:
+            return L10n.t("Записать \(parameter(ActionParameters.path) ?? "файл")", "Write \(parameter(ActionParameters.path) ?? "a file")")
+        case .copyToClipboard:
+            return L10n.t("Скопировать в буфер обмена", "Copy to the clipboard")
+        case .askUser:
+            return parameter(ActionParameters.message) ?? L10n.t("Спросить пользователя", "Ask the user")
+        case .externalLaunchApp:
+            return L10n.t("Mac: запустить \(parameter(ActionParameters.bundleID) ?? parameter(ActionParameters.appName) ?? "")", "Mac: launch \(parameter(ActionParameters.bundleID) ?? parameter(ActionParameters.appName) ?? "")")
+        case .externalTap:
+            return L10n.t("Mac: нажать «\(parameter(ActionParameters.elementLabel) ?? "")»", "Mac: tap “\(parameter(ActionParameters.elementLabel) ?? "")”")
+        case .externalType:
+            return L10n.t("Mac: ввести текст", "Mac: type text")
+        case .externalSwipe:
+            return L10n.t("Mac: свайп \(parameter(ActionParameters.direction) ?? "вверх")", "Mac: swipe \(parameter(ActionParameters.direction) ?? "up")")
+        case .observe:
+            return L10n.t("Посмотреть экран", "Observe the screen")
+        case .finish:
+            return L10n.t("Завершить задачу", "Finish the task")
         }
     }
 
-    /// Returns a message when required parameters are missing or obviously malformed.
+    /// Returns a message when required parameters are missing or obviously malformed. Callers run
+    /// `ActionNormalizer` first, so aliases have already been folded into these canonical keys.
     public func validationError() -> String? {
-        func require(_ key: String) -> String? {
-            guard parameter(key) != nil else { return "missing parameter “\(key)”" }
-            return nil
+        func missing(_ key: String) -> String {
+            L10n.t("нет параметра «\(key)»", "missing parameter “\(key)”")
         }
         switch kind {
         case .openURL, .browserOpen:
-            if let error = require(ActionParameters.url) { return error }
-            guard let raw = parameter(ActionParameters.url), URLValidator.isWebURL(raw) else {
-                return "url must be an absolute http(s) URL"
-            }
-            return nil
+            guard let raw = parameter(ActionParameters.url) else { return missing(ActionParameters.url) }
+            return URLValidator.isWebURL(raw)
+                ? nil
+                : L10n.t("url должен быть абсолютным http(s) адресом", "url must be an absolute http(s) URL")
         case .browserSearch:
-            return require(ActionParameters.query)
+            return parameter(ActionParameters.query) == nil ? missing(ActionParameters.query) : nil
         case .openApp:
-            return require(ActionParameters.appName)
+            return parameter(ActionParameters.appName) == nil ? missing(ActionParameters.appName) : nil
         case .runShortcut:
-            return require(ActionParameters.shortcutName)
+            return parameter(ActionParameters.shortcutName) == nil ? missing(ActionParameters.shortcutName) : nil
         case .browserClick:
-            if parameter(ActionParameters.text) != nil || parameter(ActionParameters.selector) != nil { return nil }
-            return "missing parameter “text” or “selector”"
+            if parameter(ActionParameters.text) != nil
+                || parameter(ActionParameters.selector) != nil
+                || parameter(ActionParameters.elementID) != nil {
+                return nil
+            }
+            return L10n.t(
+                "нужен один из параметров: text, selector или element_id",
+                "one of text, selector or element_id is required"
+            )
         case .browserFill:
-            if let error = require(ActionParameters.fieldLabel) { return error }
-            return require(ActionParameters.value)
+            if parameter(ActionParameters.fieldLabel) == nil
+                && parameter(ActionParameters.selector) == nil
+                && parameter(ActionParameters.elementID) == nil {
+                return L10n.t(
+                    "нужен один из параметров: field, selector или element_id",
+                    "one of field, selector or element_id is required"
+                )
+            }
+            return parameter(ActionParameters.value) == nil ? missing(ActionParameters.value) : nil
         case .browserScroll:
             let direction = parameter(ActionParameters.direction) ?? "down"
-            return ["up", "down", "top", "bottom"].contains(direction) ? nil : "direction must be up, down, top or bottom"
+            return ["up", "down", "top", "bottom"].contains(direction)
+                ? nil
+                : L10n.t("direction должен быть up, down, top или bottom", "direction must be up, down, top or bottom")
         case .writeFile:
-            if let error = require(ActionParameters.path) { return error }
-            return require(ActionParameters.content)
+            if parameter(ActionParameters.path) == nil { return missing(ActionParameters.path) }
+            return parameter(ActionParameters.content) == nil ? missing(ActionParameters.content) : nil
         case .askUser:
-            return require(ActionParameters.message)
+            return parameter(ActionParameters.message) == nil ? missing(ActionParameters.message) : nil
         case .externalLaunchApp:
             if parameter(ActionParameters.bundleID) != nil || parameter(ActionParameters.appName) != nil { return nil }
-            return "missing parameter “bundle_id” or “app”"
+            return L10n.t("нужен параметр «bundle_id» или «app»", "bundle_id or app is required")
         case .externalTap:
-            if parameter(ActionParameters.elementLabel) != nil || parameter(ActionParameters.text) != nil { return nil }
-            return "missing parameter “element_label”"
+            if parameter(ActionParameters.elementLabel) != nil
+                || parameter(ActionParameters.text) != nil
+                || parameter(ActionParameters.elementID) != nil {
+                return nil
+            }
+            return missing(ActionParameters.elementLabel)
         case .externalType:
-            return require(ActionParameters.text)
+            return parameter(ActionParameters.text) == nil ? missing(ActionParameters.text) : nil
         case .browserExtract, .browserBack, .speak, .copyToClipboard, .externalSwipe, .observe, .finish:
             return nil
         }

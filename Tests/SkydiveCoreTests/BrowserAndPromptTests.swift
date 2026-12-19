@@ -105,7 +105,7 @@ final class CapabilityRegistryTests: XCTestCase {
         let summary = registry.promptSummary(.inAppOnly)
         XCTAssertTrue(summary.contains("allowed_actions:"))
         XCTAssertTrue(summary.contains("browserSearch"))
-        XCTAssertTrue(summary.contains("no access to Safari tabs"))
+        XCTAssertTrue(summary.contains("Safari"))
         XCTAssertTrue(summary.contains("systemAutomation"))
     }
 
@@ -118,8 +118,8 @@ final class CapabilityRegistryTests: XCTestCase {
 final class PromptBuilderTests: XCTestCase {
     func testSystemPromptContainsSafetyRules() {
         let prompt = PromptBuilder.system(settings: .default, capabilities: "capabilities:\n- test")
-        XCTAssertTrue(prompt.contains("Never type passwords"))
-        XCTAssertTrue(prompt.contains("cannot tap inside other apps"))
+        XCTAssertTrue(prompt.contains("пароли") || prompt.contains("passwords"))
+        XCTAssertTrue(prompt.contains("других приложений") || prompt.contains("other apps"))
         XCTAssertTrue(prompt.contains("allowed_actions"))
     }
 

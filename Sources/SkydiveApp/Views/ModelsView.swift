@@ -22,36 +22,36 @@ struct ModelsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Provider", selection: providerBinding) {
+                Picker(L10n.t("Провайдер", "Provider"), selection: providerBinding) {
                     ForEach(LLMProviderID.allCases) { provider in
                         Text(provider.displayName).tag(provider)
                     }
                 }
                 if environment.settings.provider == .custom {
-                    TextField("Base URL, e.g. http://192.168.1.10:8080/v1", text: baseURLBinding)
+                    TextField(L10n.t("Базовый URL, например http://192.168.1.10:8080/v1", "Base URL, e.g. http://192.168.1.10:8080/v1"), text: baseURLBinding)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 Label(
-                    environment.hasAPIKey ? "Key stored in the iOS Keychain" : "No key stored",
+                    environment.hasAPIKey ? L10n.t("Ключ сохранён в Keychain iOS", "Key stored in the iOS Keychain") : L10n.t("Ключ не сохранён", "No key stored"),
                     systemImage: environment.hasAPIKey ? "checkmark.seal.fill" : "key"
                 )
                 .font(.footnote)
                 .foregroundStyle(environment.hasAPIKey ? Palette.success : Palette.warning)
             } header: {
-                Text("Provider")
+                Text(L10n.t("Провайдер", "Provider"))
             } footer: {
-                Text("OpenRouter and NVIDIA NIM both expose OpenAI-compatible endpoints. Custom lets you point at a local server such as llama.cpp or Ollama.")
+                Text(L10n.t("OpenRouter и NVIDIA NIM дают OpenAI-совместимые эндпоинты. «Свой сервер» позволяет указать локальный llama.cpp или Ollama.", "OpenRouter and NVIDIA NIM both expose OpenAI-compatible endpoints. Custom lets you point at a local server such as llama.cpp or Ollama."))
             }
 
             Section {
                 HStack(spacing: 8) {
                     Group {
                         if showKey {
-                            TextField("API key", text: $keyInput)
+                            TextField(L10n.t("API-ключ", "API key"), text: $keyInput)
                         } else {
-                            SecureField("API key", text: $keyInput)
+                            SecureField(L10n.t("API-ключ", "API key"), text: $keyInput)
                         }
                     }
                     .textInputAutocapitalization(.never)
@@ -65,12 +65,12 @@ struct ModelsView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Button("Save key") { saveKey() }
+                    Button(L10n.t("Сохранить ключ", "Save key")) { saveKey() }
                         .buttonStyle(PrimaryButtonStyle())
-                    Button("Delete") {
+                    Button(L10n.t("Удалить", "Delete")) {
                         environment.deleteAPIKey(for: environment.settings.provider)
                         keyInput = ""
-                        statusMessage = "Key deleted"
+                        statusMessage = L10n.t("Ключ удалён", "Key deleted")
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     Spacer()
@@ -82,15 +82,15 @@ struct ModelsView: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             } header: {
-                Text("API key")
+                Text(L10n.t("API-ключ", "API key"))
             } footer: {
-                Text("The key is stored only in this device's Keychain. It is never committed, logged or sent anywhere except your chosen provider.")
+                Text(L10n.t("Ключ хранится только в Keychain этого устройства. Он не попадает в репозиторий, логи и никуда, кроме выбранного вами провайдера.", "The key is stored only in this device's Keychain. It is never committed, logged or sent anywhere except your chosen provider."))
             }
 
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Selected model").font(.caption).foregroundStyle(Palette.textSecondary)
+                        Text(L10n.t("Выбранная модель", "Selected model")).font(.caption).foregroundStyle(Palette.textSecondary)
                         Text(environment.settings.model)
                             .font(.system(size: 13, design: .monospaced))
                             .lineLimit(2)
@@ -117,7 +117,7 @@ struct ModelsView: View {
                 ForEach(filtered) { model in
                     Button {
                         environment.saveSettings { $0.model = model.id }
-                        statusMessage = "Selected \(model.id)"
+                        statusMessage = L10n.t("Выбрана \(model.id)", "Selected \(model.id)")
                     } label: {
                         HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -144,16 +144,16 @@ struct ModelsView: View {
                     .buttonStyle(.plain)
                 }
             } header: {
-                Text("Models")
+                Text(L10n.t("Модели", "Models"))
             } footer: {
-                Text("Free models are marked by the provider. Vision support is inferred from the model name and shown as a hint.")
+                Text(L10n.t("Бесплатные модели отмечает провайдер. Поддержка изображений определяется по имени модели и показывается как подсказка.", "Free models are marked by the provider. Vision support is inferred from the model name and shown as a hint."))
             }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("AI Models")
+        .navigationTitle(L10n.t("AI-модели", "AI Models"))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: "Filter models")
+        .searchable(text: $search, prompt: L10n.t("Фильтр моделей", "Filter models"))
         .task {
             if environment.models.isEmpty {
                 await environment.refreshModels()
@@ -187,7 +187,7 @@ struct ModelsView: View {
     private func saveKey() {
         do {
             try environment.saveAPIKey(keyInput, for: environment.settings.provider)
-            statusMessage = keyInput.isEmpty ? "Key removed" : "Key saved to Keychain"
+            statusMessage = keyInput.isEmpty ? L10n.t("Ключ удалён", "Key removed") : L10n.t("Ключ сохранён в Keychain", "Key saved to Keychain")
             keyInput = ""
         } catch {
             statusMessage = error.localizedDescription

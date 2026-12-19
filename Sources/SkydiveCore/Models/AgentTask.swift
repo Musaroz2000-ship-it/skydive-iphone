@@ -59,17 +59,17 @@ public enum TaskPhase: String, Codable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .idle: return "Idle"
-        case .planning: return "Planning"
-        case .observing: return "Observing screen"
-        case .analyzing: return "Analyzing"
-        case .acting: return "Acting"
-        case .verifying: return "Verifying result"
-        case .replanning: return "Replanning"
-        case .waitingForUser: return "Waiting for you"
-        case .finished: return "Finished"
-        case .failed: return "Failed"
-        case .cancelled: return "Stopped"
+        case .idle: return L10n.t("Готов", "Idle")
+        case .planning: return L10n.t("Планирование", "Planning")
+        case .observing: return L10n.t("Смотрю экран", "Observing screen")
+        case .analyzing: return L10n.t("Анализ", "Analyzing")
+        case .acting: return L10n.t("Выполняю действие", "Acting")
+        case .verifying: return L10n.t("Проверяю результат", "Verifying result")
+        case .replanning: return L10n.t("Перепланирование", "Replanning")
+        case .waitingForUser: return L10n.t("Жду вашего ответа", "Waiting for you")
+        case .finished: return L10n.t("Готово", "Finished")
+        case .failed: return L10n.t("Ошибка", "Failed")
+        case .cancelled: return L10n.t("Остановлено", "Stopped")
         }
     }
 }

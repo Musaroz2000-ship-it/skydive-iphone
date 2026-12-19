@@ -49,20 +49,39 @@ public struct JSONObject {
         raw[key] as? [Any]
     }
 
-    /// Accepts `{"a": "b"}` and also `{"a": 1, "b": true}` by stringifying scalars.
+    /// Accepts `{"a": "b"}`, `{"a": 1}`, `{"a": true}` and `{"a": ["x","y"]}` by stringifying
+    /// scalars, because models rarely keep parameter values strictly string-typed.
     public func stringMap(_ key: String) -> [String: String] {
         guard let dictionary = raw[key] as? [String: Any] else { return [:] }
         var result: [String: String] = [:]
         for (k, v) in dictionary {
-            if let string = v as? String {
+            if let string = Self.scalarString(v) {
                 result[k] = string
-            } else if let number = v as? NSNumber {
-                result[k] = number.stringValue
-            } else if let bool = v as? Bool {
-                result[k] = bool ? "true" : "false"
             }
         }
         return result
+    }
+
+    /// Flattens a JSON scalar into the string form an action parameter can carry.
+    public static func scalarString(_ value: Any?) -> String? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let string = value as? String {
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : string
+        }
+        if let bool = value as? Bool { return bool ? "true" : "false" }
+        if let number = value as? NSNumber { return number.stringValue }
+        if let array = value as? [Any] {
+            let parts = array.compactMap { scalarString($0) }
+            return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        }
+        if let dictionary = value as? [String: Any] {
+            if let label = dictionary["label"] as? String { return label }
+            if let identifier = dictionary["id"] as? String { return identifier }
+            if let name = dictionary["name"] as? String { return name }
+            if let text = dictionary["text"] as? String { return text }
+        }
+        return nil
     }
 }
 

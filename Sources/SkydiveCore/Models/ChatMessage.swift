@@ -71,20 +71,29 @@ public enum LLMError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingAPIKey(let provider):
-            return "No API key stored for \(provider). Open Models and save your key."
+            return L10n.t(
+                "Нет API-ключа для \(provider). Откройте «Модели» и сохраните ключ.",
+                "No API key stored for \(provider). Open Models and save your key."
+            )
         case .invalidURL(let url):
-            return "Invalid endpoint URL: \(url)"
+            return L10n.t("Некорректный адрес API: \(url)", "Invalid endpoint URL: \(url)")
         case .http(let status, let body):
             let trimmed = TextSanitizer.truncate(TextSanitizer.sanitize(body), limit: 400)
-            return "Provider returned HTTP \(status): \(trimmed)"
+            return L10n.t(
+                "Провайдер вернул HTTP \(status): \(trimmed)",
+                "Provider returned HTTP \(status): \(trimmed)"
+            )
         case .decoding(let detail):
-            return "Could not decode the provider response: \(detail)"
+            return L10n.t(
+                "Не удалось разобрать ответ провайдера: \(detail)",
+                "Could not decode the provider response: \(detail)"
+            )
         case .transport(let detail):
-            return "Network error: \(detail)"
+            return L10n.t("Ошибка сети: \(detail)", "Network error: \(detail)")
         case .cancelled:
-            return "Request cancelled"
+            return L10n.t("Запрос отменён", "Request cancelled")
         case .emptyResponse:
-            return "Provider returned an empty response"
+            return L10n.t("Провайдер вернул пустой ответ", "Provider returned an empty response")
         }
     }
 }

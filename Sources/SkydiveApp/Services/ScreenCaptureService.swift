@@ -30,10 +30,10 @@ final class ScreenCaptureService: ObservableObject {
 
     var statusDescription: String {
         guard isAvailable else {
-            return "App Group container missing. Add the group.com.skydive.app capability to the app and the broadcast extension."
+            return L10n.t("Нет контейнера App Group. Добавьте возможность group.com.skydive.app приложению и расширению трансляции.", "App Group container missing. Add the group.com.skydive.app capability to the app and the broadcast extension.")
         }
-        if isFresh { return "Receiving screen frames from the broadcast extension." }
-        return "No live broadcast. Open Control Center → Broadcast → Skydive to share the screen."
+        if isFresh { return L10n.t("Получаю кадры экрана от расширения трансляции.", "Receiving screen frames from the broadcast extension.") }
+        return L10n.t("Трансляция не запущена. Пункт управления → «Повтор экрана» → Skydive.", "No live broadcast. Open Control Center → Broadcast → Skydive to share the screen.")
     }
 
     func latestImage() -> CGImage? {

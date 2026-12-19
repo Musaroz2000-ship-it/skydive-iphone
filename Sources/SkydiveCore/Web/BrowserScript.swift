@@ -173,6 +173,57 @@ public enum BrowserScript {
         """
     }
 
+
+    /// Clicks the first element matched by a CSS selector. Used when the model knows the DOM shape
+    /// (`#submit`, `button[type=submit]`) instead of a visible label.
+    public static func clickSelector(_ selector: String) -> String {
+        """
+        (function(){
+          try {
+            \(preamble)
+            var el = null;
+            try { el = document.querySelector('\(jsString(selector))'); } catch (e) {
+              return JSON.stringify({ok: false, reason: 'invalid selector'});
+            }
+            if (!el) return JSON.stringify({ok: false, reason: 'selector not found'});
+            el.scrollIntoView({block: 'center'});
+            el.click();
+            return JSON.stringify({ok: true, label: __skydive.labelOf(el)});
+          } catch (e) {
+            return JSON.stringify({ok: false, reason: String(e)});
+          }
+        })()
+        """
+    }
+
+    /// Types into the field matched by a CSS selector.
+    public static func fillSelector(_ selector: String, value: String) -> String {
+        """
+        (function(){
+          try {
+            \(preamble)
+            var el = null;
+            try { el = document.querySelector('\(jsString(selector))'); } catch (e) {
+              return JSON.stringify({ok: false, reason: 'invalid selector'});
+            }
+            if (!el) return JSON.stringify({ok: false, reason: 'selector not found'});
+            el.focus();
+            var proto = window.HTMLTextAreaElement && el instanceof window.HTMLTextAreaElement
+              ? window.HTMLTextAreaElement.prototype
+              : window.HTMLInputElement.prototype;
+            var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+            if (descriptor && descriptor.set) { descriptor.set.call(el, '\(jsString(value))'); }
+            else { el.value = '\(jsString(value))'; }
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+            return JSON.stringify({ok: true, field: __skydive.fieldLabel(el).slice(0, 80)});
+          } catch (e) {
+            return JSON.stringify({ok: false, reason: String(e)});
+          }
+        })()
+        """
+    }
+
     public static func scroll(direction: String) -> String {
         let body: String
         switch direction {

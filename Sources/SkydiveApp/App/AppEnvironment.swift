@@ -19,6 +19,7 @@ final class AppEnvironment: ObservableObject {
     let screen = ScreenCaptureService()
     let speech = SpeechService()
     let automation = BackgroundAutomation()
+    let timings = TimingCollector()
 
     @Published var settings: AgentSettings
     @Published var capabilities: [CapabilityDescriptor] = []
@@ -27,7 +28,7 @@ final class AppEnvironment: ObservableObject {
     @Published var modelError: String?
     @Published var hasAPIKey = false
     @Published var externalNodeReachable = false
-    @Published var externalNodeStatus = "Not checked yet"
+    @Published var externalNodeStatus = L10n.t("Ещё не проверялся", "Not checked yet")
     @Published var lastObservation: Observation?
     @Published var queuedGoals: [String] = BackgroundAutomation.queuedGoals
     @Published var pendingUserQuestion: String?
@@ -48,6 +49,7 @@ final class AppEnvironment: ObservableObject {
         self.history = TaskHistoryStore(storage: storage)
         self.diagnostics = DiagnosticsLog(storage: storage)
         self.logger = DiagnosticsLogger(diagnostics: diagnostics)
+        L10n.language = settingsStore.settings.language
         refreshAPIKeyState()
         refreshCapabilities()
         automation.onRefresh = { [weak self] in
@@ -69,12 +71,14 @@ final class AppEnvironment: ObservableObject {
     func saveSettings(_ transform: (inout AgentSettings) -> Void) {
         settingsStore.update(transform)
         settings = settingsStore.settings
+        L10n.language = settings.language
         refreshCapabilities()
     }
 
     func replaceSettings(_ newValue: AgentSettings) {
         settingsStore.replace(newValue)
         settings = settingsStore.settings
+        L10n.language = settings.language
         refreshCapabilities()
     }
 
@@ -125,11 +129,11 @@ final class AppEnvironment: ObservableObject {
             let client = try makeClient()
             let fetched = try await client.listModels()
             models = ModelCatalog.merge(fetched: fetched, provider: settings.provider)
-            await diagnostics.append(.info, "Loaded \(fetched.count) models from \(settings.provider.displayName)")
+            await diagnostics.append(.info, L10n.t("Загружено \(fetched.count) моделей от \(settings.provider.displayName)", "Loaded \(fetched.count) models from \(settings.provider.displayName)"))
         } catch {
             models = ModelCatalog.curated(for: settings.provider)
             modelError = error.localizedDescription
-            await diagnostics.append(.warning, "Model list unavailable: \(error.localizedDescription)")
+            await diagnostics.append(.warning, L10n.t("Список моделей недоступен: ", "Model list unavailable: ") + error.localizedDescription)
         }
     }
 
@@ -145,24 +149,24 @@ final class AppEnvironment: ObservableObject {
         snapshot.ocr = .available
         snapshot.speechInput = (speech.speechAuthorized && speech.microphoneAuthorized)
             ? .available
-            : .needsPermission("Allow microphone and speech recognition on the Permissions screen")
+            : .needsPermission(L10n.t("Разрешите микрофон и распознавание речи на экране «Доступы»", "Allow microphone and speech recognition on the Permissions screen"))
         snapshot.speechOutput = .available
         snapshot.deepLinks = .available
         snapshot.shortcuts = UIApplication.shared.canOpenURL(URL(string: "shortcuts://")!)
             ? .available
-            : .unavailable("The Shortcuts app is not installed")
+            : .unavailable(L10n.t("Приложение «Команды» не установлено", "The Shortcuts app is not installed"))
         snapshot.fileSystem = .available
         snapshot.clipboard = .available
         if settings.externalNodeEnabled {
             snapshot.externalNode = externalNodeReachable
                 ? .available
-                : .needsPermission("Mac node not reachable at \(settings.externalNodeURL)")
+                : .needsPermission(L10n.t("Mac-узел недоступен по адресу ", "Mac node not reachable at ") + settings.externalNodeURL)
         } else {
-            snapshot.externalNode = .unavailable("Disabled in Settings → Mac node")
+            snapshot.externalNode = .unavailable(L10n.t("Отключено в настройках → Mac-узел", "Disabled in Settings → Mac node"))
         }
         snapshot.backgroundAutomation = settings.backgroundAutomationEnabled
             ? .available
-            : .unavailable("Enable background runs on the Automation screen")
+            : .unavailable(L10n.t("Включите фоновые запуски на экране «Автоматизация»", "Enable background runs on the Automation screen"))
         return snapshot
     }
 
@@ -186,14 +190,16 @@ final class AppEnvironment: ObservableObject {
     func checkExternalNode() async {
         guard settings.externalNodeEnabled, let url = URL(string: settings.externalNodeURL) else {
             externalNodeReachable = false
-            externalNodeStatus = settings.externalNodeEnabled ? "Invalid node URL" : "Disabled"
+            externalNodeStatus = settings.externalNodeEnabled
+                ? L10n.t("Некорректный адрес узла", "Invalid node URL")
+                : L10n.t("Отключено", "Disabled")
             refreshCapabilities()
             return
         }
         let client = ExternalNodeClient(baseURL: url, token: macNodeToken())
         let healthy = await client.health()
         externalNodeReachable = healthy
-        externalNodeStatus = healthy ? "Connected to \(url.absoluteString)" : "No response from \(url.absoluteString)"
+        externalNodeStatus = healthy ? L10n.t("Подключено к ", "Connected to ") + url.absoluteString : L10n.t("Нет ответа от ", "No response from ") + url.absoluteString
         refreshCapabilities()
     }
 
@@ -214,18 +220,40 @@ final class AppEnvironment: ObservableObject {
         }
         let empty = Observation(
             source: .none,
-            summary: "Nothing is visible to the agent right now.",
+            summary: L10n.t("Агенту сейчас ничего не видно.", "Nothing is visible to the agent right now."),
             context: screen.statusDescription
         )
         lastObservation = empty
         return empty
     }
 
+    /// Races the screen analysis against a deadline. Used by the chat path: a slow OCR pass must
+    /// not delay the first token, and a missing observation is better than a late one.
+    func observationIfReady(within seconds: Double) async -> Observation? {
+        await withTaskGroup(of: Observation?.self) { group in
+            group.addTask { [weak self] in
+                guard let self else { return nil }
+                return await self.currentObservation(includeImage: false)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0.1) * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
     // MARK: - Actions
 
-    func perform(_ action: ActionRequest) async -> ActionResult {
+    func perform(_ rawAction: ActionRequest) async -> ActionResult {
         let started = Date()
         func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+
+        // The planner already normalizes, but actions can also arrive from intents and the headless
+        // queue, so the executor repeats it with the last observation's element ids available.
+        let action = ActionNormalizer.normalize(rawAction, elements: lastObservation?.elements ?? [])
 
         if let validation = action.validationError() {
             return ActionResult(status: .failed, errorMessage: validation, durationMilliseconds: elapsed(), performedBy: action.kind.rawValue)
@@ -235,14 +263,14 @@ final class AppEnvironment: ObservableObject {
             switch action.kind {
             case .browserOpen:
                 guard let raw = action.parameter(ActionParameters.url), let url = URL(string: raw) else {
-                    return ActionResult(status: .failed, errorMessage: "Invalid URL", performedBy: "in-app browser")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Некорректный URL", "Invalid URL"), performedBy: "in-app browser")
                 }
                 let ok = await browser.load(url)
                 let observation = await currentObservation(includeImage: false)
                 return ActionResult(
                     status: ok ? .succeeded : .failed,
-                    output: ok ? "Opened “\(browser.pageTitle)” (\(browser.currentURL))" : "",
-                    errorMessage: ok ? nil : (browser.lastError ?? "The page did not load"),
+                    output: ok ? L10n.t("Открыл «\(browser.pageTitle)» (\(browser.currentURL))", "Opened “\(browser.pageTitle)” (\(browser.currentURL))") : "",
+                    errorMessage: ok ? nil : (browser.lastError ?? L10n.t("Страница не загрузилась", "The page did not load")),
                     durationMilliseconds: elapsed(),
                     observation: observation,
                     performedBy: "in-app browser"
@@ -250,14 +278,14 @@ final class AppEnvironment: ObservableObject {
 
             case .browserSearch:
                 guard let query = action.parameter(ActionParameters.query) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing query", performedBy: "in-app browser")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Не указан поисковый запрос", "Missing query"), performedBy: "in-app browser")
                 }
                 let ok = await browser.search(query, engine: settings.searchEngine)
                 let observation = await currentObservation(includeImage: false)
                 return ActionResult(
                     status: ok ? .succeeded : .failed,
-                    output: ok ? "Search results for “\(query)” loaded from \(browser.currentURL)" : "",
-                    errorMessage: ok ? nil : (browser.lastError ?? "Search failed"),
+                    output: ok ? L10n.t("Результаты поиска «\(query)» загружены: \(browser.currentURL)", "Search results for “\(query)” loaded from \(browser.currentURL)") : "",
+                    errorMessage: ok ? nil : (browser.lastError ?? L10n.t("Поиск не удался", "Search failed")),
                     durationMilliseconds: elapsed(),
                     observation: observation,
                     performedBy: "in-app browser"
@@ -277,29 +305,71 @@ final class AppEnvironment: ObservableObject {
                 )
 
             case .browserClick:
-                guard let text = action.parameter(ActionParameters.text) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing text", performedBy: "in-app browser")
+                let selector = action.parameter(ActionParameters.selector)
+                let text = action.parameter(ActionParameters.text)
+                guard selector != nil || text != nil else {
+                    return ActionResult(
+                        status: .failed,
+                        errorMessage: L10n.t("нужен один из параметров: text, selector или element_id",
+                                             "one of text, selector or element_id is required"),
+                        performedBy: "in-app browser"
+                    )
                 }
-                let (ok, message) = try await browser.click(text: text)
+                var outcome: (Bool, String)
+                if let selector {
+                    outcome = try await browser.click(selector: selector)
+                    if !outcome.0, let text {
+                        outcome = try await browser.click(text: text)
+                    }
+                } else if let text {
+                    outcome = try await browser.click(text: text)
+                } else {
+                    outcome = (false, L10n.t("не удалось определить элемент", "could not resolve the element"))
+                }
                 let observation = await currentObservation(includeImage: false)
                 return ActionResult(
-                    status: ok ? .succeeded : .failed,
-                    output: ok ? "Clicked “\(message)”" : "",
-                    errorMessage: ok ? nil : message,
+                    status: outcome.0 ? .succeeded : .failed,
+                    output: outcome.0 ? L10n.t("Нажал «\(outcome.1)»", "Clicked “\(outcome.1)”") : "",
+                    errorMessage: outcome.0 ? nil : outcome.1,
                     durationMilliseconds: elapsed(),
                     observation: observation,
                     performedBy: "in-app browser"
                 )
 
             case .browserFill:
-                guard let field = action.parameter(ActionParameters.fieldLabel), let value = action.parameter(ActionParameters.value) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing field or value", performedBy: "in-app browser")
+                guard let value = action.parameter(ActionParameters.value) else {
+                    return ActionResult(
+                        status: .failed,
+                        errorMessage: L10n.t("нет параметра «value»", "missing parameter “value”"),
+                        performedBy: "in-app browser"
+                    )
                 }
-                let (ok, message) = try await browser.fill(field: field, value: value)
+                let selector = action.parameter(ActionParameters.selector)
+                let field = action.parameter(ActionParameters.fieldLabel)
+                guard selector != nil || field != nil else {
+                    return ActionResult(
+                        status: .failed,
+                        errorMessage: L10n.t("нужен один из параметров: field, selector или element_id",
+                                             "one of field, selector or element_id is required"),
+                        performedBy: "in-app browser"
+                    )
+                }
+                var outcome: (Bool, String)
+                if let selector {
+                    outcome = try await browser.fill(selector: selector, value: value)
+                    if !outcome.0, let field {
+                        outcome = try await browser.fill(field: field, value: value)
+                    }
+                } else if let field {
+                    outcome = try await browser.fill(field: field, value: value)
+                } else {
+                    outcome = (false, L10n.t("поле не найдено", "field not found"))
+                }
+                let target = field ?? selector ?? ""
                 return ActionResult(
-                    status: ok ? .succeeded : .failed,
-                    output: ok ? "Filled “\(field)”" : "",
-                    errorMessage: ok ? nil : message,
+                    status: outcome.0 ? .succeeded : .failed,
+                    output: outcome.0 ? L10n.t("Заполнил «\(target)»", "Filled “\(target)”") : "",
+                    errorMessage: outcome.0 ? nil : outcome.1,
                     durationMilliseconds: elapsed(),
                     performedBy: "in-app browser"
                 )
@@ -310,7 +380,7 @@ final class AppEnvironment: ObservableObject {
                 let observation = await currentObservation(includeImage: false)
                 return ActionResult(
                     status: ok ? .succeeded : .failed,
-                    output: ok ? "Scrolled \(direction) (\(message))" : "",
+                    output: ok ? L10n.t("Прокрутил \(direction) (\(message))", "Scrolled \(direction) (\(message))") : "",
                     errorMessage: ok ? nil : message,
                     durationMilliseconds: elapsed(),
                     observation: observation,
@@ -322,8 +392,8 @@ final class AppEnvironment: ObservableObject {
                 let observation = await currentObservation(includeImage: false)
                 return ActionResult(
                     status: ok ? .succeeded : .failed,
-                    output: ok ? "Went back to \(browser.currentURL)" : "",
-                    errorMessage: ok ? nil : "There is no previous page in the agent browser",
+                    output: ok ? L10n.t("Вернулся на \(browser.currentURL)", "Went back to \(browser.currentURL)") : "",
+                    errorMessage: ok ? nil : L10n.t("В браузере агента нет предыдущей страницы", "There is no previous page in the agent browser"),
                     durationMilliseconds: elapsed(),
                     observation: observation,
                     performedBy: "in-app browser"
@@ -331,13 +401,13 @@ final class AppEnvironment: ObservableObject {
 
             case .openURL:
                 guard let raw = action.parameter(ActionParameters.url), let url = URL(string: raw) else {
-                    return ActionResult(status: .failed, errorMessage: "Invalid URL", performedBy: "system")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Некорректный URL", "Invalid URL"), performedBy: "system")
                 }
                 let opened = await UIApplication.shared.open(url, options: [:])
                 return ActionResult(
                     status: opened ? .succeeded : .failed,
-                    output: opened ? "iOS opened \(raw)" : "",
-                    errorMessage: opened ? nil : "iOS refused to open \(raw)",
+                    output: opened ? L10n.t("iOS открыла \(raw)", "iOS opened \(raw)") : "",
+                    errorMessage: opened ? nil : L10n.t("iOS отказалась открывать \(raw)", "iOS refused to open \(raw)"),
                     durationMilliseconds: elapsed(),
                     performedBy: "system"
                 )
@@ -364,25 +434,25 @@ final class AppEnvironment: ObservableObject {
                 let opened = await UIApplication.shared.open(url, options: [:])
                 return ActionResult(
                     status: opened ? .succeeded : .failed,
-                    output: opened ? "Opened \(scheme)://" : "",
-                    errorMessage: opened ? nil : "iOS refused to open \(scheme)://",
+                    output: opened ? L10n.t("Открыл \(scheme)://", "Opened \(scheme)://") : "",
+                    errorMessage: opened ? nil : L10n.t("iOS отказалась открывать \(scheme)://", "iOS refused to open \(scheme)://"),
                     durationMilliseconds: elapsed(),
                     performedBy: "system"
                 )
 
             case .runShortcut:
                 guard let name = action.parameter(ActionParameters.shortcutName) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing shortcut name", performedBy: "shortcuts")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Не указано имя ярлыка", "Missing shortcut name"), performedBy: "shortcuts")
                 }
                 guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                       let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") else {
-                    return ActionResult(status: .failed, errorMessage: "Invalid shortcut name", performedBy: "shortcuts")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Некорректное имя ярлыка", "Invalid shortcut name"), performedBy: "shortcuts")
                 }
                 let opened = await UIApplication.shared.open(url, options: [:])
                 return ActionResult(
                     status: opened ? .succeeded : .failed,
-                    output: opened ? "Asked Shortcuts to run “\(name)”" : "",
-                    errorMessage: opened ? nil : "Shortcuts refused to open the shortcut",
+                    output: opened ? L10n.t("Попросил «Команды» запустить «\(name)»", "Asked Shortcuts to run “\(name)”") : "",
+                    errorMessage: opened ? nil : L10n.t("«Команды» отказались открыть ярлык", "Shortcuts refused to open the shortcut"),
                     durationMilliseconds: elapsed(),
                     performedBy: "shortcuts"
                 )
@@ -390,17 +460,17 @@ final class AppEnvironment: ObservableObject {
             case .speak:
                 let text = action.parameter(ActionParameters.text) ?? action.parameter(ActionParameters.message) ?? ""
                 speech.speak(text, rate: settings.speechRate)
-                return ActionResult(status: .succeeded, output: "Spoken aloud", durationMilliseconds: elapsed(), performedBy: "speech")
+                return ActionResult(status: .succeeded, output: L10n.t("Произнесено вслух", "Spoken aloud"), durationMilliseconds: elapsed(), performedBy: "speech")
 
             case .writeFile:
                 guard let path = action.parameter(ActionParameters.path), let content = action.parameter(ActionParameters.content) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing path or content", performedBy: "files")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Не указан путь или содержимое", "Missing path or content"), performedBy: "files")
                 }
                 try storage.write(Data(content.utf8), to: path)
                 let url = storage.url(for: path)
                 return ActionResult(
                     status: .succeeded,
-                    output: "Saved \(content.count) characters to \(url.lastPathComponent)",
+                    output: L10n.t("Сохранил \(content.count) символов в \(url.lastPathComponent)", "Saved \(content.count) characters to \(url.lastPathComponent)"),
                     durationMilliseconds: elapsed(),
                     performedBy: "files"
                 )
@@ -408,53 +478,53 @@ final class AppEnvironment: ObservableObject {
             case .copyToClipboard:
                 let text = action.parameter(ActionParameters.content) ?? action.parameter(ActionParameters.text) ?? ""
                 UIPasteboard.general.string = text
-                return ActionResult(status: .succeeded, output: "Copied \(text.count) characters", durationMilliseconds: elapsed(), performedBy: "clipboard")
+                return ActionResult(status: .succeeded, output: L10n.t("Скопировал \(text.count) символов", "Copied \(text.count) characters"), durationMilliseconds: elapsed(), performedBy: "clipboard")
 
             case .askUser:
-                let message = action.parameter(ActionParameters.message) ?? "The agent needs your input."
+                let message = action.parameter(ActionParameters.message) ?? L10n.t("Агенту нужен ваш ответ.", "The agent needs your input.")
                 let answer = await askUser(message)
                 return ActionResult(
                     status: answer == nil ? .cancelled : .succeeded,
                     output: answer ?? "",
-                    errorMessage: answer == nil ? "The user did not answer" : nil,
+                    errorMessage: answer == nil ? L10n.t("Пользователь не ответил", "The user did not answer") : nil,
                     durationMilliseconds: elapsed(),
                     performedBy: "user"
                 )
 
             case .externalLaunchApp:
                 guard let client = externalClient() else {
-                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Mac-узел отключён или настроен неверно", "Mac node is disabled or misconfigured"), performedBy: "mac-node")
                 }
                 let bundleID = action.parameter(ActionParameters.bundleID) ?? settings.externalBundleID
                 try await client.launch(bundleID: bundleID)
-                return ActionResult(status: .succeeded, output: "Mac node launched \(bundleID)", durationMilliseconds: elapsed(), performedBy: "mac-node")
+                return ActionResult(status: .succeeded, output: L10n.t("Mac-узел запустил \(bundleID)", "Mac node launched \(bundleID)"), durationMilliseconds: elapsed(), performedBy: "mac-node")
 
             case .externalTap:
                 guard let client = externalClient() else {
-                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Mac-узел отключён или настроен неверно", "Mac node is disabled or misconfigured"), performedBy: "mac-node")
                 }
                 guard let point = screenPoint(for: action) else {
-                    return ActionResult(status: .failed, errorMessage: "Could not resolve a screen position for that element", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Не удалось определить положение элемента на экране", "Could not resolve a screen position for that element"), performedBy: "mac-node")
                 }
                 try await client.tap(x: Double(point.x), y: Double(point.y))
-                return ActionResult(status: .succeeded, output: "Mac node tapped (\(Int(point.x)), \(Int(point.y)))", durationMilliseconds: elapsed(), performedBy: "mac-node")
+                return ActionResult(status: .succeeded, output: L10n.t("Mac-узел нажал (\(Int(point.x)), \(Int(point.y)))", "Mac node tapped (\(Int(point.x)), \(Int(point.y)))"), durationMilliseconds: elapsed(), performedBy: "mac-node")
 
             case .externalType:
                 guard let client = externalClient() else {
-                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Mac-узел отключён или настроен неверно", "Mac node is disabled or misconfigured"), performedBy: "mac-node")
                 }
                 guard let text = action.parameter(ActionParameters.text) else {
-                    return ActionResult(status: .failed, errorMessage: "Missing text", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Не указан текст", "Missing text"), performedBy: "mac-node")
                 }
                 try await client.type(text: text)
-                return ActionResult(status: .succeeded, output: "Mac node typed \(text.count) characters", durationMilliseconds: elapsed(), performedBy: "mac-node")
+                return ActionResult(status: .succeeded, output: L10n.t("Mac-узел ввёл \(text.count) символов", "Mac node typed \(text.count) characters"), durationMilliseconds: elapsed(), performedBy: "mac-node")
 
             case .externalSwipe:
                 guard let client = externalClient() else {
-                    return ActionResult(status: .failed, errorMessage: "Mac node is disabled or misconfigured", performedBy: "mac-node")
+                    return ActionResult(status: .failed, errorMessage: L10n.t("Mac-узел отключён или настроен неверно", "Mac node is disabled or misconfigured"), performedBy: "mac-node")
                 }
                 try await client.swipe(direction: action.parameter(ActionParameters.direction) ?? "up")
-                return ActionResult(status: .succeeded, output: "Mac node swiped", durationMilliseconds: elapsed(), performedBy: "mac-node")
+                return ActionResult(status: .succeeded, output: L10n.t("Mac-узел выполнил свайп", "Mac node swiped"), durationMilliseconds: elapsed(), performedBy: "mac-node")
 
             case .observe:
                 let observation = await currentObservation(includeImage: settings.sendScreenImages)
@@ -467,7 +537,7 @@ final class AppEnvironment: ObservableObject {
                 )
 
             case .finish:
-                let text = action.parameter(ActionParameters.message) ?? action.parameter("answer") ?? "Task finished."
+                let text = action.parameter(ActionParameters.message) ?? action.parameter("answer") ?? L10n.t("Задача завершена.", "Task finished.")
                 return ActionResult(status: .succeeded, output: text, durationMilliseconds: elapsed(), performedBy: "agent")
             }
         } catch {
@@ -542,7 +612,7 @@ final class AppEnvironment: ObservableObject {
                 importance: 0.4
             )
         }
-        await diagnostics.append(.info, "task \(outcome.status.rawValue): \(TextSanitizer.truncate(goal, limit: 120))")
+        await diagnostics.append(.info, L10n.t("задача \(outcome.status.rawValue): ", "task \(outcome.status.rawValue): ") + TextSanitizer.truncate(goal, limit: 120))
     }
 
     // MARK: - Headless runs
@@ -584,7 +654,7 @@ final class AppEnvironment: ObservableObject {
         for goal in goals {
             let outcome = await runHeadless(goal: goal)
             BackgroundAutomation.postNotification(
-                title: outcome.status == .completed ? "Skydive finished a background task" : "Skydive stopped a background task",
+                title: outcome.status == .completed ? L10n.t("Skydive выполнил фоновую задачу", "Skydive finished a background task") : L10n.t("Skydive остановил фоновую задачу", "Skydive stopped a background task"),
                 body: TextSanitizer.truncate(outcome.summary, limit: 180)
             )
             remaining.removeAll { $0 == goal }

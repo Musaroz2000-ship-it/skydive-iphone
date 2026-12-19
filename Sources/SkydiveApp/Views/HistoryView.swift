@@ -11,7 +11,7 @@ struct HistoryView: View {
         List {
             if records.isEmpty && !isLoading {
                 Section {
-                    Text("No tasks yet. Run something from the Agent tab.")
+                    Text(L10n.t("Задач пока нет. Запустите что-нибудь на вкладке «Агент».", "No tasks yet. Run something from the Agent tab."))
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -69,11 +69,11 @@ struct HistoryView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("Task History")
+        .navigationTitle(L10n.t("История задач", "Task History"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Clear") {
+                Button(L10n.t("Очистить", "Clear")) {
                     Task {
                         try? await environment.history.clear()
                         await reload()

@@ -18,7 +18,7 @@ struct BrowserView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle("Agent browser")
+            .navigationTitle(L10n.t("Браузер агента", "Agent browser"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -49,14 +49,14 @@ struct BrowserView: View {
             Image(systemName: environment.browser.isLoading ? "arrow.triangle.2.circlepath" : "lock.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.textTertiary)
-            Text(environment.browser.currentURL.isEmpty ? "No page loaded" : environment.browser.currentURL)
+            Text(environment.browser.currentURL.isEmpty ? L10n.t("Страница не открыта", "No page loaded") : environment.browser.currentURL)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
             if let error = environment.browser.lastError {
-                Pill(text: "error", color: Palette.danger)
+                Pill(text: L10n.t("ошибка", "error"), color: Palette.danger)
                     .accessibilityLabel(error)
             }
         }
@@ -70,10 +70,10 @@ struct BrowserView: View {
             Image(systemName: "globe")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(Palette.accent)
-            Text("The agent drives this browser")
+            Text(L10n.t("Агент управляет этим браузером", "The agent drives this browser"))
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(Palette.textPrimary)
-            Text("Pages the agent opens appear here. It reads the DOM and clicks elements with JavaScript, which is why web tasks work without touching Safari.")
+            Text(L10n.t("Здесь открываются страницы агента. Он читает DOM и нажимает элементы через JavaScript — поэтому веб-задачи работают без участия Safari.", "Pages the agent opens appear here. It reads the DOM and clicks elements with JavaScript, which is why web tasks work without touching Safari."))
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Palette.textSecondary)

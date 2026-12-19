@@ -18,6 +18,8 @@ public struct AgentSettings: Codable, Equatable, Sendable {
     public var backgroundAutomationEnabled: Bool
     public var searchEngine: SearchEngine
     public var systemPromptExtra: String
+    public var language: AppLanguage
+    public var autoTranslateAnswers: Bool
 
     public enum SearchEngine: String, Codable, CaseIterable, Sendable {
         case duckduckgo
@@ -61,7 +63,9 @@ public struct AgentSettings: Codable, Equatable, Sendable {
         externalBundleID: "com.apple.mobilesafari",
         backgroundAutomationEnabled: false,
         searchEngine: .duckduckgo,
-        systemPromptExtra: ""
+        systemPromptExtra: "",
+        language: .ru,
+        autoTranslateAnswers: true
     )
 
     public init(
@@ -81,7 +85,9 @@ public struct AgentSettings: Codable, Equatable, Sendable {
         externalBundleID: String,
         backgroundAutomationEnabled: Bool,
         searchEngine: SearchEngine,
-        systemPromptExtra: String
+        systemPromptExtra: String,
+        language: AppLanguage = .ru,
+        autoTranslateAnswers: Bool = true
     ) {
         self.provider = provider
         self.model = model
@@ -100,6 +106,34 @@ public struct AgentSettings: Codable, Equatable, Sendable {
         self.backgroundAutomationEnabled = backgroundAutomationEnabled
         self.searchEngine = searchEngine
         self.systemPromptExtra = systemPromptExtra
+        self.language = language
+        self.autoTranslateAnswers = autoTranslateAnswers
+    }
+
+    /// Settings saved by an older build do not contain the newer keys, so every field is decoded
+    /// leniently and falls back to the current default instead of wiping the user's configuration.
+    public init(from decoder: Decoder) throws {
+        let defaults = AgentSettings.default
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        provider = try container.decodeIfPresent(LLMProviderID.self, forKey: .provider) ?? defaults.provider
+        model = try container.decodeIfPresent(String.self, forKey: .model) ?? defaults.model
+        customBaseURL = try container.decodeIfPresent(String.self, forKey: .customBaseURL) ?? defaults.customBaseURL
+        temperature = try container.decodeIfPresent(Double.self, forKey: .temperature) ?? defaults.temperature
+        maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens) ?? defaults.maxTokens
+        maxSteps = try container.decodeIfPresent(Int.self, forKey: .maxSteps) ?? defaults.maxSteps
+        maxReplans = try container.decodeIfPresent(Int.self, forKey: .maxReplans) ?? defaults.maxReplans
+        sendScreenImages = try container.decodeIfPresent(Bool.self, forKey: .sendScreenImages) ?? defaults.sendScreenImages
+        autoApproveLowRisk = try container.decodeIfPresent(Bool.self, forKey: .autoApproveLowRisk) ?? defaults.autoApproveLowRisk
+        speakAnswers = try container.decodeIfPresent(Bool.self, forKey: .speakAnswers) ?? defaults.speakAnswers
+        speechRate = try container.decodeIfPresent(Double.self, forKey: .speechRate) ?? defaults.speechRate
+        externalNodeEnabled = try container.decodeIfPresent(Bool.self, forKey: .externalNodeEnabled) ?? defaults.externalNodeEnabled
+        externalNodeURL = try container.decodeIfPresent(String.self, forKey: .externalNodeURL) ?? defaults.externalNodeURL
+        externalBundleID = try container.decodeIfPresent(String.self, forKey: .externalBundleID) ?? defaults.externalBundleID
+        backgroundAutomationEnabled = try container.decodeIfPresent(Bool.self, forKey: .backgroundAutomationEnabled) ?? defaults.backgroundAutomationEnabled
+        searchEngine = try container.decodeIfPresent(SearchEngine.self, forKey: .searchEngine) ?? defaults.searchEngine
+        systemPromptExtra = try container.decodeIfPresent(String.self, forKey: .systemPromptExtra) ?? defaults.systemPromptExtra
+        language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? defaults.language
+        autoTranslateAnswers = try container.decodeIfPresent(Bool.self, forKey: .autoTranslateAnswers) ?? defaults.autoTranslateAnswers
     }
 
     public var baseURL: String {
